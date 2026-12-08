@@ -10,6 +10,7 @@ A photo wall calendar designer that runs entirely in the browser. One file, no b
 - Photo import from the device, sorted into months by the date taken (EXIF)
 - "Fill" places a photo taken on a birthday onto that birthday and uses leftovers for empty boxes
 - Face-aware cropping: finds faces in each photo and centers them when the photo is placed
+- Photo ranking: scores each photo for sharpness, exposure, faces, smiles and closed eyes
 - Per-photo zoom, position, brightness, and color (desaturate)
 - Readable date text over photos: dark shade, color band, or outline
 - Flags photos already used in this calendar or in an earlier year's calendar
@@ -67,6 +68,24 @@ and the face boxes are saved with the photo record.
 - The detector is tuned for faces that are fairly large in the frame. It looks at overlapping
   tiles to catch smaller ones, but it will miss faces in a crowd, in profile, or far away.
 
+## Photo ranking
+
+Each photo gets a quality score from 0 to 100, worked out in the browser in the same background
+pass that finds faces:
+
+- Sharpness (half the score): edge strength in the sharpest parts of the photo and on the faces
+- Faces: whether there are any, and how large the largest is
+- Exposure: too dark, too bright, or heavily clipped
+- Smiles, and a penalty when a face has both eyes closed (MediaPipe face landmarker)
+
+Where it shows up: "Fill" uses the best-scoring photo first and leaves out photos flagged Blurry
+or Eyes closed, except on a matching birthday. The photo list can be ordered "Best first", and
+shows a star on strong photos and Blurry / Eyes closed / Dark labels on weak ones.
+
+The thresholds are hand-set and were checked against a handful of photos with artificial blur and
+darkening, not a real photo library. Closed-eye detection has not been checked against a real
+closed-eyes photo. Treat the labels as hints.
+
 ## Backup file
 
 Print tab -> "Move to another browser" saves everything (dates, tags, calendars, and optionally
@@ -81,5 +100,5 @@ then open `http://localhost:8765`.
 
 ## Not built yet
 
-- Photo-quality ranking (sharpness, closed eyes) for choosing which photo to use
+- Spotting near-duplicate photos from a burst
 - Holidays other than US

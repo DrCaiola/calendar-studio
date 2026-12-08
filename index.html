@@ -91,7 +91,7 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
 .tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 .ph{position:relative;padding:0;border-radius:8px;overflow:hidden;aspect-ratio:4/3;background:var(--line)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.ph .b{position:absolute;left:4px;top:4px;display:flex;gap:3px}
+.ph .b{position:absolute;left:4px;top:4px;right:4px;display:flex;flex-wrap:wrap;gap:3px}
 .ph .b span{background:rgba(0,0,0,.72);color:#fff;font-size:11px;font-weight:700;border-radius:5px;padding:1px 5px}
 .ph .d{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:5px;padding:1px 5px}
 </style>
@@ -171,6 +171,7 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
           <h3>Photos</h3>
           <a href="#photos" class="small">Add photos</a>
           <select id="trayFilter" aria-label="Which photos"><option value="month">Taken this month</option><option value="all">All photos</option><option value="unused">Not used in this calendar</option></select>
+          <select id="traySort" aria-label="Order"><option value="date">By date</option><option value="best">Best first</option></select>
           <input type="text" id="trayQ" placeholder="Search file names" aria-label="Search file names" style="flex:1;min-width:90px">
         </div>
         <p class="small mute" id="trayHint" style="margin:0 0 8px"></p>
@@ -178,7 +179,7 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
       </div>
       <div class="card">
         <h3>Fill with photos</h3>
-        <p class="small mute" style="margin:0 0 8px">Uses photos taken in this month. A photo taken on a birthday goes on that birthday. Leftovers fill the empty boxes. Nothing you placed is replaced.</p>
+        <p class="small mute" style="margin:0 0 8px">Uses photos taken in this month. A photo taken on a birthday goes on that birthday. Leftovers fill the empty boxes. When several photos fit, the sharpest one with faces and open eyes goes first, and blurry or eyes-closed photos are left out. Nothing you placed is replaced.</p>
         <div class="chips">
           <button id="btnFill" type="button">Fill this month</button>
           <button id="btnFillAll" type="button">Fill all months</button>
@@ -566,10 +567,12 @@ function render(){
 function slotOf(sel,create){const c=cal();if(!c)return null;if(sel.kind==='cover')return c.pages.cover;const pg=c.pages.m[S.cur.page-1];if(!pg)return null;if(sel.kind==='top')return pg.top;if(!pg.cells[sel.key]&&create)pg.cells[sel.key]={};return pg.cells[sel.key]||null}
 function usage(c){const u=new Map(),add=s=>{if(s&&s.photo)u.set(s.photo,(u.get(s.photo)||0)+1)};add(c.pages.cover);for(const pg of c.pages.m){add(pg.top);for(const k in pg.cells)add(pg.cells[k])}return u}
 function autofill(c,m){
-  const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>a.taken-b.taken);
+  const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>qOf(b)-qOf(a)||a.taken-b.taken);
   const L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m);
   for(const cell of L.cells){if(!cell.day||!(ev[cell.day]||[]).some(e=>e.k==='event'))continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;
     const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id,auto:1}}
+  /* photos flagged blurry or eyes-closed are only used for a matching birthday, never as the month photo or a leftover */
+  for(let i=pool.length-1;i>=0;i--){const f=pool[i].qf||[];if(f.includes('blur')||f.includes('eyes'))pool.splice(i,1)}
   if(!pg.top.photo&&pool.length){let i=pool.findIndex(p=>p.w>=p.h);if(i<0)i=0;pg.top={...pg.top,photo:pool.splice(i,1)[0].id,auto:1}}
   for(const cell of L.cells){if(cell.day||!pool.length)continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.shift().id,auto:1}}
   faceFitAuto()
@@ -593,10 +596,10 @@ let trayT=0;function queueTray(){clearTimeout(trayT);trayT=setTimeout(()=>{rende
 function renderTray(){const c=cal(),u=usage(c),f=$('trayFilter').value,q=$('trayQ').value.trim().toLowerCase(),m=S.cur.page-1;
   const older=new Map();for(const k of S.cals)if(k.year<c.year)for(const id of usage(k).keys())older.set(id,k.year);
   let list=S.photos.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(f==='all'||(f==='unused'?!u.has(p.id):(m<0||new Date(p.taken).getMonth()===m))));
-  list.sort((a,b)=>a.taken-b.taken);
+  list.sort($('traySort').value==='best'?(a,b)=>qOf(b)-qOf(a)||a.taken-b.taken:(a,b)=>a.taken-b.taken);
   $('trayHint').textContent=list.length?'Tap a photo to place it in the selected box: '+selTitle()+'.':(S.photos.length?'No photos match. Try All photos.':'No photos yet. Add some on the Photos tab.');
   $('tray').innerHTML=list.slice(0,240).map(p=>{const t=thumbs.get(p.id);if(!t&&!p.sample)ensureImg(p.id);const d=new Date(p.taken);
-    return '<button type="button" class="ph" data-photo="'+esc(p.id)+'" title="'+esc(p.name)+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b">'+(u.has(p.id)?'<span>Used'+(u.get(p.id)>1?' ×'+u.get(p.id):'')+'</span>':'')+(older.has(p.id)?'<span>In '+older.get(p.id)+'</span>':'')+'</span><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+'</span></button>'}).join('')}
+    return '<button type="button" class="ph" data-photo="'+esc(p.id)+'" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b">'+(u.has(p.id)?'<span>Used'+(u.get(p.id)>1?' ×'+u.get(p.id):'')+'</span>':'')+(older.has(p.id)?'<span>In '+older.get(p.id)+'</span>':'')+qBadges(p)+'</span><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+'</span></button>'}).join('')}
 function renderDesign(){renderCalBar();renderCalPanel();renderInsp();renderTray();requestRender()}
 function changed(){scheduleSave();requestRender()}
 
@@ -621,7 +624,7 @@ $('labelSize').oninput=e=>{cal().labelSize=+e.target.value;changed()};
 $('coverTitle').oninput=e=>{cal().coverTitle=e.target.value;changed()};
 $('coverSub').oninput=e=>{cal().coverSub=e.target.value;changed()};
 $('proof').onchange=requestRender;
-$('trayFilter').onchange=renderTray;$('trayQ').oninput=renderTray;
+$('trayFilter').onchange=renderTray;$('traySort').onchange=renderTray;$('trayQ').oninput=renderTray;
 $('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;sl.auto=1;faceFitAuto(sl.photo);renderInsp();renderTray();changed()};
 $('insp').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,true);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'iText':sl.text=e.target.value;break;case'iZoom':sl.z=v/100;break;case'iX':sl.x=v/100;break;case'iY':sl.y=v/100;break;case'iBri':sl.bri=v;break;case'iSat':sl.sat=v;break;default:return}changed()});
 $('insp').addEventListener('click',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;
@@ -669,11 +672,16 @@ $('btnFaces').onclick=()=>{const m=S.cur.page-1,c=cal();let n=0,k=0;
 /* ---------- face-aware cropping ---------- */
 const FACE={det:null,fail:false,busy:false,cv:document.createElement('canvas'),
   lib:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
-  model:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'};
+  model:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+  lmModel:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',cv2:document.createElement('canvas'),cv3:document.createElement('canvas')};
 async function faceDet(){if(FACE.det||FACE.fail)return FACE.det;
-  try{const v=await import(FACE.lib+'/vision_bundle.mjs'),fs=await v.FilesetResolver.forVisionTasks(FACE.lib+'/wasm');
-    FACE.det=await v.FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:FACE.model,delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5})}catch(e){FACE.fail=true}
+  try{FACE.v=await import(FACE.lib+'/vision_bundle.mjs');FACE.fs=await FACE.v.FilesetResolver.forVisionTasks(FACE.lib+'/wasm');
+    FACE.det=await FACE.v.FaceDetector.createFromOptions(FACE.fs,{baseOptions:{modelAssetPath:FACE.model,delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5})}catch(e){FACE.fail=true}
   return FACE.det}
+/* Second model, only for eyes and smiles. Scoring still works without it. */
+async function faceLm(){if(FACE.lm||FACE.lmFail||!FACE.v)return FACE.lm||null;
+  try{FACE.lm=await FACE.v.FaceLandmarker.createFromOptions(FACE.fs,{baseOptions:{modelAssetPath:FACE.lmModel,delegate:'CPU'},runningMode:'IMAGE',numFaces:1,outputFaceBlendshapes:true})}catch(e){FACE.lmFail=true}
+  return FACE.lm||null}
 /* The detector sees a small square, so it misses small faces in a wide shot. Look at the whole photo, then at overlapping tiles. */
 function faceFind(det,im){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,out=[],cv=FACE.cv;
   const run=(sx,sy,sw,sh,min)=>{const k=Math.min(1,640/Math.max(sw,sh));cv.width=Math.max(1,Math.round(sw*k));cv.height=Math.max(1,Math.round(sh*k));cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);
@@ -686,16 +694,45 @@ function faceFind(det,im){const iw=im.naturalWidth||im.width,ih=im.naturalHeight
   const same=(a,b)=>{const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2,dy=b.y+b.h/2;return cx>b.x&&cx<b.x+b.w&&cy>b.y&&cy<b.y+b.h||dx>a.x&&dx<a.x+a.w&&dy>a.y&&dy<a.y+a.h};
   for(const f of out)if(!keep.some(g=>same(f,g)))keep.push(f);
   const r=v=>Math.round(Math.min(1,Math.max(0,v))*1000)/1000;return keep.slice(0,12).map(f=>[r(f.x),r(f.y),r(f.w),r(f.h)])}
-function faceScan(){if(FACE.busy||FACE.fail)return;const todo=S.photos.filter(p=>!p.sample&&!p.fd);if(!todo.length)return;FACE.busy=true;
+/* ---------- photo quality ---------- */
+/* Edge strength (variance of the Laplacian). With tiles, the second sharpest tile counts, so a sharp subject on a soft background still reads as sharp. */
+function lap(im,sx,sy,sw,sh,max,tiles){const k=Math.min(1,max/Math.max(sw,sh)),w=Math.max(12,Math.round(sw*k)),h=Math.max(12,Math.round(sh*k)),cv=FACE.cv2;cv.width=w;cv.height=h;
+  const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(im,sx,sy,sw,sh,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);let sum=0,clip=0;
+  for(let i=0,j=0;i<d.length;i+=4,j++){const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];g[j]=v;sum+=v;if(v<10||v>245)clip++}
+  const T=tiles||1,a=new Float64Array(T*T),a2=new Float64Array(T*T),n=new Float64Array(T*T);
+  for(let y=1;y<h-1;y++){const ty=Math.min(T-1,Math.floor(y*T/h));for(let X=1;X<w-1;X++){const i=y*w+X,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w],t=ty*T+Math.min(T-1,Math.floor(X*T/w));a[t]+=l;a2[t]+=l*l;n[t]++}}
+  const vs=[];for(let t=0;t<T*T;t++)if(n[t])vs.push(a2[t]/n[t]-(a[t]/n[t])**2);vs.sort((p,q)=>q-p);
+  const mean=sum/(w*h),lum=Math.max(.15,Math.min(1,mean/110));/* a dark photo has weaker edges without being blurry */
+  return {v:(vs[Math.min(vs.length-1,T>1?1:0)]||0)/(lum*lum),mean,clip:clip/(w*h)}}
+const sharp01=v=>Math.min(1,Math.max(0,(Math.log10(v+1)-1.7)/1.3));
+function photoScore(im,faces){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,g=lap(im,0,0,iw,ih,640,4);
+  let sharp=sharp01(g.v),fsh=null,big=0,seen=0,closed=0,smile=0;
+  for(const f of [...(faces||[])].sort((p,q)=>q[3]-p[3]).slice(0,4)){const fx=f[0]*iw,fy=f[1]*ih,fw=f[2]*iw,fh=f[3]*ih;big=Math.max(big,f[3]);if(fh<40)continue;
+    fsh=Math.max(fsh??0,sharp01(lap(im,fx,fy,fw,fh,200,1).v));
+    if(FACE.lm&&fh>=56){try{const sz=Math.max(fw,fh)*1.6,cv=FACE.cv3;cv.width=cv.height=256;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,256,256);x.drawImage(im,fx+fw/2-sz/2,fy+fh/2-sz/2,sz,sz,0,0,256,256);
+      const bs=(FACE.lm.detect(cv).faceBlendshapes||[])[0];if(bs){const o={};for(const c of bs.categories)o[c.categoryName]=c.score;seen++;
+        if(Math.min(o.eyeBlinkLeft||0,o.eyeBlinkRight||0)>.55)closed++;smile+=((o.mouthSmileLeft||0)+(o.mouthSmileRight||0))/2}}catch(e){}}}
+  if(fsh!=null)sharp=.4*sharp+.6*fsh;
+  const expo=Math.max(0,1-Math.min(1,Math.max(0,(Math.abs(g.mean-125)-55)/60))-Math.max(0,g.clip-.3)),
+    face=(faces||[]).length?.6+.4*Math.min(1,big/.25):.3,cf=seen?closed/seen:0,sm=seen?Math.min(1,smile/seen*1.5):0;
+  const qf=[];if(sharp<.3)qf.push('blur');if(cf>=.34)qf.push('eyes');if(g.mean<50)qf.push('dark');
+  return {q:Math.round(100*(.5*sharp+.15*expo+.25*face+.1*sm)*(1-.5*cf)),qf}}
+const QFLAG={blur:'Blurry',eyes:'Eyes closed',dark:'Dark'};
+const qBadges=p=>(p.q>=70&&!(p.qf&&p.qf.length)?'<span title="One of your better photos">★</span>':'')+(p.qf||[]).map(f=>'<span>'+QFLAG[f]+'</span>').join('');
+const qOf=p=>p.q==null?50:p.q;
+function faceScan(){if(FACE.busy||FACE.fail)return;const need=p=>!p.sample&&(!p.fd||!p.qd),todo=S.photos.filter(need);if(!todo.length)return;FACE.busy=true;
   const stat=t=>{$('faceStat').textContent=t};
-  (async()=>{stat('Getting ready to find faces…');const det=await faceDet();
-    if(!det){stat('Face finding could not load here. Photos still work; cropping stays manual.');return}
-    let n=0,hit=0;for(const p of todo){if(!photoById(p.id))continue;stat('Finding faces: '+(++n)+' of '+todo.length);
+  (async()=>{stat('Getting ready to check your photos…');const det=await faceDet();
+    if(!det){stat('Face finding could not load here. Photos still work; cropping and ranking stay manual.');return}
+    await faceLm();
+    let n=0,hit=0;for(const p of todo){if(!photoById(p.id))continue;stat('Checking photos: '+(++n)+' of '+todo.length);
       const im=await ensureImg(p.id);if(!im)continue;
-      try{p.faces=faceFind(det,im)}catch(e){p.faces=[]}p.fd=1;if(p.faces.length)hit++;
-      if(faceFitAuto(p.id))requestRender();if(n%10===0)scheduleSave();await new Promise(r=>setTimeout(r,0))}
-    stat(n?'Found faces in '+hit+' of '+n+' photo'+(n===1?'':'s')+'.':'');scheduleSave();requestRender();
-  })().catch(()=>{}).finally(()=>{FACE.busy=false;if(!FACE.fail&&S.photos.some(p=>!p.sample&&!p.fd&&imgs.get(p.id)))faceScan()})}
+      if(!p.fd){try{p.faces=faceFind(det,im)}catch(e){p.faces=[]}p.fd=1;if(faceFitAuto(p.id))requestRender()}
+      if(!p.qd){try{Object.assign(p,photoScore(im,p.faces))}catch(e){}p.qd=1}
+      if(p.faces&&p.faces.length)hit++;
+      if(n%10===0){scheduleSave();queueTray()}await new Promise(r=>setTimeout(r,0))}
+    stat(n?'Checked '+n+' photo'+(n===1?'':'s')+'. Faces found in '+hit+'.':'');scheduleSave();queueTray();requestRender();
+  })().catch(()=>{}).finally(()=>{FACE.busy=false;if(!FACE.fail&&S.photos.some(p=>!p.sample&&(!p.fd||!p.qd)&&imgs.get(p.id)))faceScan()})}
 function slotGeom(c,kind,m,key){const th=THEMES[c.theme]||THEMES.gallery;if(kind==='cover')return [1100,850,.42];
   if(kind==='top'){const f=th.frame;return f?[1100-2*f,850-2*f-22,.5]:[1100,850,.5]}
   const cell=monthGrid(c.year,m,c.weekStart).cells.find(k=>k.key===key);if(!cell)return null;const ins=th.cells==='tiles'?3:0;return [cell.w-2*ins,cell.h-2*ins,.46]}
@@ -791,7 +828,7 @@ async function importFiles(files){
   renderLib();renderTray();scheduleSave();faceScan();
 }
 function renderLib(){$('libCount').textContent=S.photos.length+' photo'+(S.photos.length===1?'':'s');$('rmSamples').hidden=!S.photos.some(p=>p.sample);
-  $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
+  $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b" style="right:64px">'+qBadges(p)+'</span>'+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
 function dropPhotos(ids){const set=new Set(ids);S.photos=S.photos.filter(p=>!set.has(p.id));const strip=s=>{if(s&&set.has(s.photo))delete s.photo};for(const c of S.cals){strip(c.pages.cover);for(const pg of c.pages.m){strip(pg.top);for(const k in pg.cells)strip(pg.cells[k])}}for(const id of ids){imgs.delete(id);thumbs.delete(id);idbDel(id)}renderLib();scheduleSave()}
 $('fileIn').onchange=e=>{importFiles(e.target.files);e.target.value=''};
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');importFiles(e.dataTransfer.files)};
