@@ -122,3 +122,15 @@ then open `http://localhost:8765`.
 ## Not built yet
 
 - Holidays other than US
+
+## License
+
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) (see
+`LICENSE`). You may use, copy, change, and share this app for any noncommercial purpose: personal
+and family use, hobby projects, study, and use by charities, schools, and public bodies. Selling
+it, or using it in a business, needs separate permission from the copyright holder.
+
+Versions published before December 8, 2026 were released under Apache 2.0, and copies taken then
+keep those terms.
+
+Libraries it loads keep their own licenses: jsPDF (MIT) and MediaPipe Tasks Vision (Apache 2.0).
