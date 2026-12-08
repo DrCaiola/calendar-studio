@@ -95,6 +95,31 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
 .ph .b span{background:rgba(0,0,0,.72);color:#fff;font-size:11px;font-weight:700;border-radius:5px;padding:1px 5px}
 .ph .d{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:5px;padding:1px 5px}
 </style>
+<style>
+.setup{margin-bottom:10px;padding:10px 14px}
+.setup summary{cursor:pointer;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
+.setup summary .st{font:600 16px var(--display)}
+.setup[open] summary{margin-bottom:12px}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:2px 22px;margin-bottom:6px}
+.bar .end{margin-left:auto}
+@media (min-width:901px){.panel{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;padding-right:2px}}
+.panel .trayhead{margin:0 0 8px}
+.panel .trayhead h3{margin:0 auto 0 0}
+.panel .trayhead select,.panel .trayhead input{font-size:13px;padding:5px 7px}
+.panel .tray{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));max-height:40vh;overflow:auto;gap:6px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;max-width:96vw;max-height:94vh}
+dialog::backdrop{background:rgba(10,12,20,.62)}
+dialog h2{font:600 20px var(--display);margin-bottom:4px}
+.pe{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;width:min(1080px,90vw)}
+@media (max-width:800px){.pe{grid-template-columns:minmax(0,1fr)}}
+.pe canvas{display:block;margin:0 auto;max-width:100%;max-height:74vh;background:#fff;border-radius:6px;cursor:grab;touch-action:none;box-shadow:0 2px 10px rgba(20,25,45,.25)}
+@media (max-width:800px){.pe canvas{max-height:44vh}}
+.pe .sl{grid-template-columns:1fr;gap:2px;margin-bottom:12px;font-size:14px;font-weight:600}
+.pe .sl input{height:26px}
+.wz{width:min(520px,88vw)}
+.wz .step{min-height:190px;margin-top:12px}
+.wz .foot{display:flex;gap:8px;align-items:center;margin-top:8px}
+</style>
 <section id="v-design">
   <div class="bar">
     <label class="small mute" for="calSel">Calendar</label>
@@ -102,7 +127,36 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
     <button id="calNew" type="button">New</button>
     <button id="calDup" type="button">Duplicate</button>
     <button id="calDel" type="button" class="quiet">Delete</button>
+    <label class="chip end"><input type="checkbox" id="proof"> Show print margins and binding</label>
   </div>
+  <details class="card setup" id="calSet">
+    <summary><span class="st">Calendar settings</span><span class="small mute" id="calSum"></span></summary>
+    <div class="setgrid">
+      <div>
+        <div class="row2">
+          <label class="f">Name<input type="text" id="calName"></label>
+          <label class="f">Year<input type="number" id="calYear" min="2000" max="2100"></label>
+        </div>
+        <div class="row2">
+          <label class="f">Cover title<input type="text" id="coverTitle"></label>
+          <label class="f">Cover line 2<input type="text" id="coverSub"></label>
+        </div>
+      </div>
+      <div class="f">Design<div class="chips" id="themeChips"></div></div>
+      <div>
+        <div class="f">Show dates tagged<div class="chips" id="calFams"></div></div>
+        <div class="chips" style="margin-bottom:9px"><label class="chip"><input type="checkbox" id="calHol"> US holidays</label><label class="chip"><input type="checkbox" id="calMon"> Weeks start on Monday</label></div>
+      </div>
+      <div>
+        <div class="row2">
+          <label class="f">Date text font<select id="labelFont"></select></label>
+          <label class="f">Text over photos<select id="overStyle"><option value="shade">Dark shade</option><option value="band">Color band</option><option value="outline">Outline</option></select></label>
+        </div>
+        <div class="sl"><label for="labelSize">Text size</label><input type="range" id="labelSize" min="11" max="22" step="1"></div>
+      </div>
+    </div>
+    <div class="chips"><button id="calSetDone" type="button">Done</button><button id="calWizard" type="button" class="quiet">Walk me through it</button></div>
+  </details>
   <div class="months" id="monthNav" role="group" aria-label="Page"></div>
   <div class="work">
     <div class="spread" id="spread">
@@ -113,6 +167,16 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
     <aside class="panel">
       <div class="card" id="insp"></div>
       <div class="card">
+        <div class="trayhead">
+          <h3>Photos</h3>
+          <a href="#photos" class="small">Add photos</a>
+          <select id="trayFilter" aria-label="Which photos"><option value="month">Taken this month</option><option value="all">All photos</option><option value="unused">Not used in this calendar</option></select>
+          <input type="text" id="trayQ" placeholder="Search file names" aria-label="Search file names" style="flex:1;min-width:90px">
+        </div>
+        <p class="small mute" id="trayHint" style="margin:0 0 8px"></p>
+        <div class="tray" id="tray"></div>
+      </div>
+      <div class="card">
         <h3>Fill with photos</h3>
         <p class="small mute" style="margin:0 0 8px">Uses photos taken in this month. A photo taken on a birthday goes on that birthday. Leftovers fill the empty boxes. Nothing you placed is replaced.</p>
         <div class="chips">
@@ -121,37 +185,57 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
           <button id="btnClear" type="button" class="quiet">Clear this month</button>
         </div>
       </div>
-      <div class="card">
-        <h3>This calendar</h3>
-        <div class="row2">
-          <label class="f">Name<input type="text" id="calName"></label>
-          <label class="f">Year<input type="number" id="calYear" min="2000" max="2100"></label>
-        </div>
-        <div class="f">Design<div class="chips" id="themeChips"></div></div>
-        <div class="f">Show dates tagged<div class="chips" id="calFams"></div></div>
-        <div class="chips" style="margin-bottom:9px"><label class="chip"><input type="checkbox" id="calHol"> US holidays</label><label class="chip"><input type="checkbox" id="calMon"> Weeks start on Monday</label></div>
-        <div class="row2">
-          <label class="f">Date text font<select id="labelFont"></select></label>
-          <label class="f">Text over photos<select id="overStyle"><option value="shade">Dark shade</option><option value="band">Color band</option><option value="outline">Outline</option></select></label>
-        </div>
-        <div class="sl"><label for="labelSize">Text size</label><input type="range" id="labelSize" min="11" max="22" step="1"></div>
-        <div class="row2">
-          <label class="f">Cover title<input type="text" id="coverTitle"></label>
-          <label class="f">Cover line 2<input type="text" id="coverSub"></label>
-        </div>
-        <label class="chip"><input type="checkbox" id="proof"> Show print margins and binding</label>
-      </div>
     </aside>
   </div>
-  <div class="trayhead">
-    <h2>Photos</h2>
-    <select id="trayFilter" aria-label="Which photos"><option value="month">Taken this month</option><option value="all">All photos</option><option value="unused">Not used in this calendar</option></select>
-    <input type="text" id="trayQ" placeholder="Search file names" aria-label="Search file names">
-    <a href="#photos" class="small">Add photos</a>
-  </div>
-  <p class="small mute" id="trayHint" style="margin:0 0 8px"></p>
-  <div class="tray" id="tray"></div>
 </section>
+
+<dialog id="pe" aria-labelledby="peTitle">
+  <div class="pe">
+    <canvas id="peCv" width="1400" height="1050" aria-label="Large view of the selected photo"></canvas>
+    <div>
+      <h2 id="peTitle"></h2>
+      <p class="small mute" style="margin:0 0 14px">Drag the photo to move it. Scroll over it to zoom.</p>
+      <div class="sl"><label for="peZoom">Zoom</label><input type="range" id="peZoom" min="100" max="300"></div>
+      <div class="sl"><label for="peX">Left / right</label><input type="range" id="peX" min="0" max="100"></div>
+      <div class="sl"><label for="peY">Up / down</label><input type="range" id="peY" min="0" max="100"></div>
+      <div class="sl"><label for="peBri">Brightness</label><input type="range" id="peBri" min="50" max="150"></div>
+      <div class="sl"><label for="peSat">Color</label><input type="range" id="peSat" min="0" max="100"></div>
+      <div class="chips" style="margin-top:4px">
+        <button type="button" class="primary" id="peDone">Done</button>
+        <button type="button" id="peReset">Reset</button>
+        <button type="button" class="quiet" id="peRemove">Remove photo</button>
+      </div>
+      <button type="button" class="quiet" id="peLook" style="margin-top:8px;text-align:left">Use this brightness and color on every box this month</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="wz" aria-labelledby="wzTitle">
+  <div class="wz">
+    <h2 id="wzTitle">Set up your calendar</h2>
+    <p class="small mute" id="wzStep" style="margin:0"></p>
+    <div class="step" data-step="0">
+      <label class="f">What should this calendar be called?<input type="text" id="wzName" placeholder="Our house"></label>
+      <label class="f">Which year is it for?<input type="number" id="wzYear" min="2000" max="2100"></label>
+      <p class="small mute" style="margin:0">The name shows on the cover under the year. You can change the cover text later in Calendar settings.</p>
+    </div>
+    <div class="step" data-step="1" hidden>
+      <div class="f">Pick a design<div class="chips" id="wzThemes"></div></div>
+      <p class="small mute" style="margin:0">You can switch designs at any time without losing photos.</p>
+    </div>
+    <div class="step" data-step="2" hidden>
+      <div class="f">Whose dates go on this calendar?<div class="chips" id="wzFams"></div></div>
+      <div class="famrow"><input type="text" id="wzFamNew" placeholder="New family tag, like Mom's side"><button id="wzFamAdd" type="button">Add</button></div>
+      <p class="small mute" style="margin:0 0 10px">Tags let one list of birthdays feed several calendars. Dates with no tag show on every calendar.</p>
+      <div class="chips"><label class="chip"><input type="checkbox" id="wzHol"> US holidays</label><label class="chip"><input type="checkbox" id="wzMon"> Weeks start on Monday</label></div>
+    </div>
+    <div class="foot">
+      <button type="button" id="wzBack">Back</button>
+      <button type="button" class="primary" id="wzNext">Next</button>
+      <button type="button" class="quiet" id="wzSkip" style="margin-left:auto">Skip</button>
+    </div>
+  </div>
+</dialog>
 
 <style>
 .cols{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
@@ -404,11 +488,11 @@ function drawPage(x,c,kind,m,o){
       const g=x.createLinearGradient(0,470,0,850+b);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.7)');x.fillStyle=g;x.fillRect(-b,470,1100+2*b,380+b);
       x.fillStyle='#ffffff';x.font=font(th.head,th.hw,112,th.italic);x.fillText(th.upper?title.toUpperCase():title,60,730);x.font=font(th.body,600,28);x.fillText(sub,64,778);
     }else{x.textAlign='center';x.fillStyle=th.headAccent||th.band?acc:th.ink;x.font=font(th.head,th.hw,190,th.italic);x.fillText(th.upper?title.toUpperCase():title,550,450);x.fillStyle=th.mute;x.font=font(th.body,600,30);x.fillText(sub,550,520);
-      if(o.screen){x.font=font('Figtree',500,20);x.fillText('Select this page, then pick a cover photo below',550,600)}}
+      if(o.screen){x.font=font('Figtree',500,20);x.fillText('Select this page, then pick a cover photo from the list',550,600)}}
   }else if(kind==='top'){
     const sl=c.pages.m[m].top,f=th.frame,R=f?[f,f,1100-2*f,850-2*f-22]:[-b,-b,1100+2*b,850+2*b];
     if(sl.photo)drawPhoto(x,sl,R[0],R[1],R[2],R[3],0,o.screen);
-    else{x.fillStyle=V(th,'blank',m)||V(th,'tile',m)||'#eeeeee';x.fillRect(R[0],R[1],R[2],R[3]);if(o.screen){x.fillStyle=th.mute;x.textAlign='center';x.font=font('Figtree',600,26);x.fillText('Pick a photo below for '+MONTHS[m],550,430)}}
+    else{x.fillStyle=V(th,'blank',m)||V(th,'tile',m)||'#eeeeee';x.fillRect(R[0],R[1],R[2],R[3]);if(o.screen){x.fillStyle=th.mute;x.textAlign='center';x.font=font('Figtree',600,26);x.fillText('Pick a photo from the list for '+MONTHS[m],550,430)}}
   }else{
     const pg=c.pages.m[m],L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m),tiles=th.cells==='tiles';
     let name=MONTHS[m];if(th.upper)name=name.toUpperCase();
@@ -471,6 +555,7 @@ function render(){
   const c=cal();if(!c||$('v-design').hidden)return;const p=S.cur.page,o={screen:true,proof:$('proof').checked,sel:S.cur.sel};
   const t=$('cvTop'),g=$('cvGrid');sizeCanvas(t);
   const tx=t.getContext('2d');tx.setTransform(t.width/1100,0,0,t.width/1100,0,0);
+  if($('pe').open)peDraw();
   if(p===0){drawPage(tx,c,'cover',0,o);g.hidden=true;$('wire').hidden=true}
   else{g.hidden=false;$('wire').hidden=false;sizeCanvas(g);drawPage(tx,c,'top',p-1,o);const gx=g.getContext('2d');gx.setTransform(g.width/1100,0,0,g.width/1100,0,0);drawPage(gx,c,'grid',p-1,o)}
 }
@@ -488,7 +573,7 @@ function autofill(c,m){
 /* ---------- design tab UI ---------- */
 function renderCalBar(){const c=cal();$('calSel').innerHTML=S.cals.map(k=>'<option value="'+esc(k.id)+'"'+(k.id===c.id?' selected':'')+'>'+esc(k.name)+' · '+esc(k.year)+'</option>').join('');
   $('monthNav').innerHTML=['Cover',...MS].map((n,i)=>'<button type="button" data-p="'+i+'" aria-pressed="'+(i===S.cur.page)+'">'+n+'</button>').join('')}
-function renderCalPanel(){const c=cal();$('calName').value=c.name;$('calYear').value=c.year;$('calHol').checked=!!c.holidays;$('calMon').checked=c.weekStart===1;$('labelSize').value=c.labelSize||15;$('overStyle').value=c.over||'shade';$('coverTitle').value=c.coverTitle||'';$('coverTitle').placeholder=String(c.year);$('coverSub').value=c.coverSub||'';$('coverSub').placeholder=c.name;
+function renderCalPanel(){const c=cal();$('calName').value=c.name;$('calYear').value=c.year;$('calSum').textContent=c.name+' · '+c.year+' · '+(THEMES[c.theme]||THEMES.gallery).name+' design'+(c.fams.length?' · '+c.fams.length+' tag'+(c.fams.length===1?'':'s'):'');$('calHol').checked=!!c.holidays;$('calMon').checked=c.weekStart===1;$('labelSize').value=c.labelSize||15;$('overStyle').value=c.over||'shade';$('coverTitle').value=c.coverTitle||'';$('coverTitle').placeholder=String(c.year);$('coverSub').value=c.coverSub||'';$('coverSub').placeholder=c.name;
   $('labelFont').innerHTML='<option value="">Match the design</option>'+FONTS.map(f=>'<option'+(c.labelFont===f?' selected':'')+'>'+f+'</option>').join('');
   $('themeChips').innerHTML=Object.entries(THEMES).map(([k,t])=>'<button type="button" class="sw" data-theme-key="'+k+'" aria-pressed="'+(c.theme===k)+'"><i style="background:linear-gradient(90deg,'+V(t,'paper',5)+' 60%,'+V(t,'accent',5)+' 60%)"></i>'+t.name+'</button>').join('');
   $('calFams').innerHTML=S.families.length?S.families.map(f=>'<label class="chip"><input type="checkbox" data-fam="'+esc(f.id)+'"'+(c.fams.includes(f.id)?' checked':'')+'><span class="dot" style="background:'+esc(f.color)+'"></span>'+esc(f.name)+'</label>').join(''):'<span class="small mute" style="font-weight:400">Add family tags on the Dates tab.</span>'}
@@ -496,10 +581,8 @@ function selTitle(){const s=S.cur.sel,p=S.cur.page;if(s.kind==='cover')return 'C
 function renderInsp(){const c=cal(),s=S.cur.sel,sl=slotOf(s,false)||{},isCell=s.kind==='cell';let h='<h3>'+esc(selTitle())+'</h3>';
   if(isCell&&s.key[0]==='d'){const ev=(evFor(c,S.cur.page-1)[+s.key.slice(1)]||[]);h+=ev.length?'<ul class="evs">'+ev.map(e=>'<li>'+esc(e.t)+'</li>').join('')+'</ul>':'<p class="small mute" style="margin:0 0 8px">No dates on this day.</p>'}
   if(isCell)h+='<label class="f">Your own text for this box<input type="text" id="iText" value="'+esc(sl.text||'')+'" placeholder="Leave empty to use your dates"></label>';
-  if(sl.photo){const t=thumbs.get(sl.photo);h+='<div class="insphoto">'+(t?'<img alt="" src="'+t+'">':'')+'<button type="button" id="iRemove">Remove photo</button></div>'
-    +[['iZoom','Zoom',100,300,Math.round((sl.z||1)*100)],['iX','Left / right',0,100,Math.round((sl.x??.5)*100)],['iY','Up / down',0,100,Math.round((sl.y??.5)*100)],['iBri','Brightness',50,150,sl.bri??100],['iSat','Color',0,100,sl.sat??100]].map(([id,l,a,b,v])=>'<div class="sl"><label for="'+id+'">'+l+'</label><input type="range" id="'+id+'" min="'+a+'" max="'+b+'" value="'+v+'"></div>').join('')
-    +(S.cur.page>0?'<button type="button" id="iLook" class="quiet">Use this brightness and color on every box this month</button>':'')}
-  else h+='<p class="small mute" style="margin:0">Pick a photo from the tray below to place it here.</p>';
+  if(sl.photo){const t=thumbs.get(sl.photo);h+='<div class="insphoto">'+(t?'<img alt="" src="'+t+'">':'')+'<button type="button" id="iEdit" class="primary">Adjust photo</button><button type="button" id="iRemove" class="quiet">Remove</button></div><p class="small mute" style="margin:0">Opens a large view for zoom, position, brightness and color. Double-clicking the photo opens it too.</p>'}
+  else h+='<p class="small mute" style="margin:0">Pick a photo from the list below to place it here.</p>';
   $('insp').innerHTML=h}
 let trayT=0;function queueTray(){clearTimeout(trayT);trayT=setTimeout(()=>{renderTray();renderLib()},150)}
 function renderTray(){const c=cal(),u=usage(c),f=$('trayFilter').value,q=$('trayQ').value.trim().toLowerCase(),m=S.cur.page-1;
@@ -513,13 +596,15 @@ function renderDesign(){renderCalBar();renderCalPanel();renderInsp();renderTray(
 function changed(){scheduleSave();requestRender()}
 
 $('calSel').onchange=e=>{S.cur.cal=e.target.value;S.cur.sel={kind:S.cur.page?'top':'cover'};renderDesign();scheduleSave()};
-$('calNew').onclick=()=>{const c=newCal('New calendar',S.families.map(f=>f.id));S.cals.push(c);S.cur.cal=c.id;renderDesign();scheduleSave();$('calName').focus();$('calName').select()};
+$('calNew').onclick=()=>{const c=newCal('New calendar',S.families.map(f=>f.id));S.cals.push(c);S.cur.cal=c.id;renderDesign();scheduleSave();wzOpen()};
 $('calDup').onclick=()=>{const c=JSON.parse(JSON.stringify(cal()));c.id=uid();c.name+=' copy';S.cals.push(c);S.cur.cal=c.id;renderDesign();scheduleSave()};
 $('calDel').onclick=e=>{const b=e.currentTarget;if(S.cals.length<2){b.textContent='Keep at least one';setTimeout(()=>b.textContent='Delete',1800);return}
   if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.armed;b.textContent='Delete'},3000);return}
   delete b.dataset.armed;b.textContent='Delete';S.cals=S.cals.filter(k=>k.id!==S.cur.cal);S.cur.cal=S.cals[0].id;renderDesign();scheduleSave()};
 $('monthNav').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;S.cur.page=+b.dataset.p;S.cur.sel={kind:S.cur.page?'top':'cover'};renderDesign()};
 $('calName').oninput=e=>{cal().name=e.target.value||'Calendar';renderCalBar();changed()};
+$('calSetDone').onclick=()=>{$('calSet').open=false};
+$('calWizard').onclick=()=>wzOpen();
 $('calYear').onchange=e=>{const y=+e.target.value;if(y>=2000&&y<=2100){cal().year=y;renderDesign();changed()}else e.target.value=cal().year};
 $('themeChips').onclick=e=>{const b=e.target.closest('[data-theme-key]');if(!b)return;cal().theme=b.dataset.themeKey;renderCalPanel();changed()};
 $('calFams').onchange=e=>{const id=e.target.dataset.fam;if(!id)return;const c=cal();c.fams=e.target.checked?[...new Set([...c.fams,id])]:c.fams.filter(f=>f!==id);renderInsp();changed()};
@@ -535,6 +620,7 @@ $('trayFilter').onchange=renderTray;$('trayQ').oninput=renderTray;
 $('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;renderInsp();renderTray();changed()};
 $('insp').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,true);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'iText':sl.text=e.target.value;break;case'iZoom':sl.z=v/100;break;case'iX':sl.x=v/100;break;case'iY':sl.y=v/100;break;case'iBri':sl.bri=v;break;case'iSat':sl.sat=v;break;default:return}changed()});
 $('insp').addEventListener('click',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;
+  if(e.target.id==='iEdit')peOpen();
   if(e.target.id==='iRemove'){delete sl.photo;renderInsp();renderTray();changed()}
   if(e.target.id==='iLook'){const pg=cal().pages.m[S.cur.page-1];for(const k in pg.cells)if(pg.cells[k].photo){pg.cells[k].bri=sl.bri??100;pg.cells[k].sat=sl.sat??100}changed()}});
 $('btnFill').onclick=()=>{if(S.cur.page>0){autofill(cal(),S.cur.page-1);renderInsp();renderTray();changed()}};
@@ -547,8 +633,48 @@ $('cvGrid').onclick=e=>{const [ux,uy]=hit($('cvGrid'),e),L=monthGrid(cal().year,
 let drag=null;
 for(const id of ['cvTop','cvGrid'])$(id).addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const s=S.cur.sel,sl=slotOf(s,false);if(!sl||!sl.photo)return;if((id==='cvGrid')!==(s.kind==='cell'))return;drag={x:e.clientX,y:e.clientY,sl,w:$(id).clientWidth};});
 addEventListener('pointermove',e=>{if(!drag)return;const k=2.2/drag.w/(drag.sl.z||1);drag.sl.x=Math.min(1,Math.max(0,(drag.sl.x??.5)-(e.clientX-drag.x)*k));drag.sl.y=Math.min(1,Math.max(0,(drag.sl.y??.5)-(e.clientY-drag.y)*k));drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;requestRender()});
-addEventListener('pointerup',()=>{if(drag&&drag.moved){renderInsp();scheduleSave()}drag=null});
+addEventListener('pointerup',()=>{if(drag&&drag.moved){if($('pe').open)peSync();else renderInsp();scheduleSave()}drag=null});
 if(window.ResizeObserver)new ResizeObserver(requestRender).observe($('spread'));
+
+/* ---------- large photo editor ---------- */
+function peDraw(){const cv=$('peCv'),c=cal(),s=S.cur.sel,x=cv.getContext('2d'),m=Math.max(0,S.cur.page-1);let R=[0,0,1100,850];
+  if(s.kind==='cell'){const cell=monthGrid(c.year,m,c.weekStart).cells.find(k=>k.key===s.key);if(!cell)return;R=[cell.x,cell.y,cell.w,cell.h]}
+  const k=1400/Math.max(R[2],R[3]),W=Math.round(R[2]*k),H=Math.round(R[3]*k);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  x.setTransform(k,0,0,k,-R[0]*k,-R[1]*k);drawPage(x,c,s.kind==='cell'?'grid':s.kind,m,{screen:true})}
+function peSync(){const sl=slotOf(S.cur.sel,false)||{};$('peZoom').value=Math.round((sl.z||1)*100);$('peX').value=Math.round((sl.x??.5)*100);$('peY').value=Math.round((sl.y??.5)*100);$('peBri').value=sl.bri??100;$('peSat').value=sl.sat??100}
+function peOpen(){const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;$('peTitle').textContent=selTitle();$('peLook').hidden=S.cur.page<1;peSync();if(!$('pe').open)$('pe').showModal();peDraw()}
+$('pe').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'peZoom':sl.z=v/100;break;case'peX':sl.x=v/100;break;case'peY':sl.y=v/100;break;case'peBri':sl.bri=v;break;case'peSat':sl.sat=v;break;default:return}changed()});
+$('peDone').onclick=()=>$('pe').close();
+$('peReset').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;sl.z=1;sl.x=.5;sl.y=.5;sl.bri=100;sl.sat=100;peSync();changed()};
+$('peRemove').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(sl)delete sl.photo;$('pe').close();renderTray();changed()};
+$('peLook').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(!sl||S.cur.page<1)return;const pg=cal().pages.m[S.cur.page-1];for(const k in pg.cells)if(pg.cells[k].photo){pg.cells[k].bri=sl.bri??100;pg.cells[k].sat=sl.sat??100}changed()};
+$('pe').addEventListener('close',renderInsp);
+$('pe').addEventListener('click',e=>{if(e.target===$('pe'))$('pe').close()});
+$('peCv').addEventListener('pointerdown',e=>{const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;e.preventDefault();drag={x:e.clientX,y:e.clientY,sl,w:$('peCv').clientWidth}});
+$('peCv').addEventListener('wheel',e=>{const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;e.preventDefault();sl.z=Math.min(3,Math.max(1,(sl.z||1)*(e.deltaY<0?1.06:1/1.06)));peSync();changed()},{passive:false});
+for(const id of ['cvTop','cvGrid'])$(id).addEventListener('dblclick',()=>peOpen());
+
+/* ---------- setup walkthrough ---------- */
+let wzI=0;
+function wzRender(){const c=cal();document.querySelectorAll('#wz .step').forEach(d=>d.hidden=+d.dataset.step!==wzI);
+  $('wzStep').textContent='Step '+(wzI+1)+' of 3';$('wzBack').hidden=wzI===0;$('wzNext').textContent=wzI===2?'Finish':'Next';
+  $('wzThemes').innerHTML=Object.entries(THEMES).map(([k,t])=>'<button type="button" class="sw" data-theme-key="'+k+'" aria-pressed="'+(c.theme===k)+'"><i style="background:linear-gradient(90deg,'+V(t,'paper',5)+' 60%,'+V(t,'accent',5)+' 60%)"></i>'+t.name+'</button>').join('');
+  $('wzFams').innerHTML=S.families.map(f=>famChip(f,c.fams.includes(f.id),'data-wf')).join('')||'<span style="font-weight:400">No tags yet. Add one below, or skip this to show every date.</span>';
+  $('wzHol').checked=!!c.holidays;$('wzMon').checked=c.weekStart===1}
+function wzOpen(){const c=cal();wzI=0;$('wzName').value=/^(My|New) calendar$/.test(c.name)?'':c.name;$('wzYear').value=c.year;wzRender();if(!$('wz').open)$('wz').showModal();$('wzName').focus()}
+function wzTouch(){renderCalBar();renderCalPanel();changed()}
+$('wzName').oninput=e=>{cal().name=e.target.value.trim()||'My calendar';wzTouch()};
+$('wzYear').onchange=e=>{const y=+e.target.value;if(y>=2000&&y<=2100){cal().year=y;wzTouch()}else e.target.value=cal().year};
+$('wzThemes').onclick=e=>{const b=e.target.closest('[data-theme-key]');if(!b)return;cal().theme=b.dataset.themeKey;wzRender();wzTouch()};
+$('wzFams').onchange=e=>{const id=e.target.dataset.wf;if(!id)return;const c=cal();c.fams=e.target.checked?[...new Set([...c.fams,id])]:c.fams.filter(f=>f!==id);wzTouch()};
+$('wzFamAdd').onclick=()=>{const n=$('wzFamNew').value.trim();if(!n)return;const f={id:uid(),name:n,color:FAMCOL[S.families.length%FAMCOL.length]};S.families.push(f);cal().fams.push(f.id);$('wzFamNew').value='';wzRender();wzTouch()};
+$('wzFamNew').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('wzFamAdd').click()}};
+$('wzHol').onchange=e=>{cal().holidays=e.target.checked;wzTouch()};
+$('wzMon').onchange=e=>{$('calMon').checked=e.target.checked;$('calMon').onchange({target:$('calMon')})};
+$('wzBack').onclick=()=>{wzI=Math.max(0,wzI-1);wzRender()};
+$('wzNext').onclick=()=>{if(wzI<2){wzI++;wzRender()}else $('wz').close()};
+$('wzSkip').onclick=()=>$('wz').close();
+$('wz').addEventListener('close',()=>{$('calSet').open=false;renderDesign()});
 
 /* ---------- dates tab ---------- */
 let editing=null;
@@ -766,11 +892,11 @@ async function initStore(){let saved=null;const late=ms=>new Promise((_,rej)=>se
   renderAll()}
 
 /* ---------- shell ---------- */
-$('btnBlank').onclick=()=>{const ids=S.photos.filter(p=>p.sample).map(p=>p.id);S.sample=false;S.families=[];S.dates=[];const c=newCal('My calendar',[]);S.cals=[c];S.cur={cal:c.id,page:1,sel:{kind:'top'}};dropPhotos(ids);renderAll();scheduleSave()};
+$('btnBlank').onclick=()=>{const ids=S.photos.filter(p=>p.sample).map(p=>p.id);S.sample=false;S.families=[];S.dates=[];const c=newCal('My calendar',[]);S.cals=[c];S.cur={cal:c.id,page:1,sel:{kind:'top'}};dropPhotos(ids);renderAll();scheduleSave();if(location.hash&&location.hash!=='#design')location.hash='#design';wzOpen()};
 function route(){const t=['design','dates','photos','print'].includes(location.hash.slice(1))?location.hash.slice(1):'design';
   for(const n of ['design','dates','photos','print'])$('v-'+n).hidden=n!==t;
   document.querySelectorAll('.tabs a').forEach(a=>a.dataset.tab===t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  if(t==='design')renderDesign();if(t==='dates')renderDates();if(t==='photos'){renderLib();gpWarm()}if(t==='print')renderPrint()}
+  if(t!=='design'){if($('pe').open)$('pe').close();if($('wz').open)$('wz').close()}if(t==='design')renderDesign();if(t==='dates')renderDates();if(t==='photos'){renderLib();gpWarm()}if(t==='print')renderPrint()}
 function renderAll(){$('banner').hidden=!S.sample;route()}
 addEventListener('hashchange',route);
 loadSamples();renderAll();
