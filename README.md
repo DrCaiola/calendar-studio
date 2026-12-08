@@ -9,6 +9,7 @@ A photo wall calendar designer that runs entirely in the browser. One file, no b
 - Five page designs, switchable at any time
 - Photo import from the device, sorted into months by the date taken (EXIF)
 - "Fill" places a photo taken on a birthday onto that birthday and uses leftovers for empty boxes
+- Face-aware cropping: finds faces in each photo and centers them when the photo is placed
 - Per-photo zoom, position, brightness, and color (desaturate)
 - Readable date text over photos: dark shade, color band, or outline
 - Flags photos already used in this calendar or in an earlier year's calendar
@@ -53,6 +54,19 @@ A copy hosted at another address needs its own client ID:
 4. Paste the client ID into the Photos tab under "Hosting this page somewhere else?", or replace
    `GP_BUILTIN` in `index.html`.
 
+## Face-aware cropping
+
+Faces are found in the browser with MediaPipe's face detector (loaded from jsDelivr, model from
+Google's model host). No photo leaves the device. Each photo is scanned once, in the background,
+and the face boxes are saved with the photo record.
+
+- A photo placed from the list or by "Fill" is positioned so its faces sit in the middle of the
+  box. Small date boxes also zoom in on the faces.
+- Moving or zooming a photo by hand turns this off for that box. "Center on faces" in the large
+  photo view, or "Center on faces this month", turns it back on.
+- The detector is tuned for faces that are fairly large in the frame. It looks at overlapping
+  tiles to catch smaller ones, but it will miss faces in a crowd, in profile, or far away.
+
 ## Backup file
 
 Print tab -> "Move to another browser" saves everything (dates, tags, calendars, and optionally
@@ -67,5 +81,5 @@ then open `http://localhost:8765`.
 
 ## Not built yet
 
-- Face-aware cropping and photo-quality ranking
+- Photo-quality ranking (sharpness, closed eyes) for choosing which photo to use
 - Holidays other than US

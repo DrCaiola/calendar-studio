@@ -184,6 +184,8 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
           <button id="btnFillAll" type="button">Fill all months</button>
           <button id="btnClear" type="button" class="quiet">Clear this month</button>
         </div>
+        <div class="chips" style="margin-top:8px"><button id="btnFaces" type="button">Center on faces this month</button></div>
+        <p class="small mute" id="faceMsg" role="status" style="margin:6px 0 0"></p>
       </div>
     </aside>
   </div>
@@ -202,6 +204,7 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
       <div class="sl"><label for="peSat">Color</label><input type="range" id="peSat" min="0" max="100"></div>
       <div class="chips" style="margin-top:4px">
         <button type="button" class="primary" id="peDone">Done</button>
+        <button type="button" id="peFace">Center on faces</button>
         <button type="button" id="peReset">Reset</button>
         <button type="button" class="quiet" id="peRemove">Remove photo</button>
       </div>
@@ -320,7 +323,7 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
       </ol>
     </details>
   </div>
-  <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button></div>
+  <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><span class="small mute" id="faceStat" role="status"></span><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button></div>
   <div class="lib" id="lib"></div>
 </section>
 
@@ -566,9 +569,10 @@ function autofill(c,m){
   const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>a.taken-b.taken);
   const L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m);
   for(const cell of L.cells){if(!cell.day||!(ev[cell.day]||[]).some(e=>e.k==='event'))continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;
-    const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id}}
-  if(!pg.top.photo&&pool.length){let i=pool.findIndex(p=>p.w>=p.h);if(i<0)i=0;pg.top={...pg.top,photo:pool.splice(i,1)[0].id}}
-  for(const cell of L.cells){if(cell.day||!pool.length)continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.shift().id}}
+    const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id,auto:1}}
+  if(!pg.top.photo&&pool.length){let i=pool.findIndex(p=>p.w>=p.h);if(i<0)i=0;pg.top={...pg.top,photo:pool.splice(i,1)[0].id,auto:1}}
+  for(const cell of L.cells){if(cell.day||!pool.length)continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.shift().id,auto:1}}
+  faceFitAuto()
 }
 
 /* ---------- design tab UI ---------- */
@@ -618,7 +622,7 @@ $('coverTitle').oninput=e=>{cal().coverTitle=e.target.value;changed()};
 $('coverSub').oninput=e=>{cal().coverSub=e.target.value;changed()};
 $('proof').onchange=requestRender;
 $('trayFilter').onchange=renderTray;$('trayQ').oninput=renderTray;
-$('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;renderInsp();renderTray();changed()};
+$('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;sl.auto=1;faceFitAuto(sl.photo);renderInsp();renderTray();changed()};
 $('insp').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,true);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'iText':sl.text=e.target.value;break;case'iZoom':sl.z=v/100;break;case'iX':sl.x=v/100;break;case'iY':sl.y=v/100;break;case'iBri':sl.bri=v;break;case'iSat':sl.sat=v;break;default:return}changed()});
 $('insp').addEventListener('click',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;
   if(e.target.id==='iEdit')peOpen();
@@ -633,7 +637,7 @@ $('cvGrid').onclick=e=>{const [ux,uy]=hit($('cvGrid'),e),L=monthGrid(cal().year,
 /* drag with a mouse to move the photo inside its box */
 let drag=null;
 for(const id of ['cvTop','cvGrid'])$(id).addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const s=S.cur.sel,sl=slotOf(s,false);if(!sl||!sl.photo)return;if((id==='cvGrid')!==(s.kind==='cell'))return;drag={x:e.clientX,y:e.clientY,sl,w:$(id).clientWidth};});
-addEventListener('pointermove',e=>{if(!drag)return;const k=2.2/drag.w/(drag.sl.z||1);drag.sl.x=Math.min(1,Math.max(0,(drag.sl.x??.5)-(e.clientX-drag.x)*k));drag.sl.y=Math.min(1,Math.max(0,(drag.sl.y??.5)-(e.clientY-drag.y)*k));drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;requestRender()});
+addEventListener('pointermove',e=>{if(!drag)return;const k=2.2/drag.w/(drag.sl.z||1);drag.sl.x=Math.min(1,Math.max(0,(drag.sl.x??.5)-(e.clientX-drag.x)*k));drag.sl.y=Math.min(1,Math.max(0,(drag.sl.y??.5)-(e.clientY-drag.y)*k));drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;delete drag.sl.auto;requestRender()});
 addEventListener('pointerup',()=>{if(drag&&drag.moved){if($('pe').open)peSync();else renderInsp();scheduleSave()}drag=null});
 if(window.ResizeObserver)new ResizeObserver(requestRender).observe($('spread'));
 
@@ -643,17 +647,68 @@ function peDraw(){const cv=$('peCv'),c=cal(),s=S.cur.sel,x=cv.getContext('2d'),m
   const k=1400/Math.max(R[2],R[3]),W=Math.round(R[2]*k),H=Math.round(R[3]*k);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
   x.setTransform(k,0,0,k,-R[0]*k,-R[1]*k);drawPage(x,c,s.kind==='cell'?'grid':s.kind,m,{screen:true})}
 function peSync(){const sl=slotOf(S.cur.sel,false)||{};$('peZoom').value=Math.round((sl.z||1)*100);$('peX').value=Math.round((sl.x??.5)*100);$('peY').value=Math.round((sl.y??.5)*100);$('peBri').value=sl.bri??100;$('peSat').value=sl.sat??100}
-function peOpen(){const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;$('peTitle').textContent=selTitle();$('peLook').hidden=S.cur.page<1;peSync();if(!$('pe').open)$('pe').showModal();peDraw()}
-$('pe').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'peZoom':sl.z=v/100;break;case'peX':sl.x=v/100;break;case'peY':sl.y=v/100;break;case'peBri':sl.bri=v;break;case'peSat':sl.sat=v;break;default:return}changed()});
+function peOpen(){const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;$('peTitle').textContent=selTitle();$('peLook').hidden=S.cur.page<1;{const ph=photoById(sl.photo);$('peFace').hidden=!(ph&&ph.faces&&ph.faces.length)}peSync();if(!$('pe').open)$('pe').showModal();peDraw()}
+$('pe').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'peZoom':sl.z=v/100;break;case'peX':sl.x=v/100;break;case'peY':sl.y=v/100;break;case'peBri':sl.bri=v;break;case'peSat':sl.sat=v;break;default:return}if(/^pe[ZXY]/.test(e.target.id))delete sl.auto;changed()});
 $('peDone').onclick=()=>$('pe').close();
-$('peReset').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;sl.z=1;sl.x=.5;sl.y=.5;sl.bri=100;sl.sat=100;peSync();changed()};
+$('peReset').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;sl.z=1;sl.x=.5;sl.y=.5;sl.bri=100;sl.sat=100;delete sl.auto;peSync();changed()};
 $('peRemove').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(sl)delete sl.photo;$('pe').close();renderTray();changed()};
 $('peLook').onclick=()=>{const sl=slotOf(S.cur.sel,false);if(!sl||S.cur.page<1)return;const pg=cal().pages.m[S.cur.page-1];for(const k in pg.cells)if(pg.cells[k].photo){pg.cells[k].bri=sl.bri??100;pg.cells[k].sat=sl.sat??100}changed()};
 $('pe').addEventListener('close',renderInsp);
 $('pe').addEventListener('click',e=>{if(e.target===$('pe'))$('pe').close()});
 $('peCv').addEventListener('pointerdown',e=>{const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;e.preventDefault();drag={x:e.clientX,y:e.clientY,sl,w:$('peCv').clientWidth}});
-$('peCv').addEventListener('wheel',e=>{const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;e.preventDefault();sl.z=Math.min(3,Math.max(1,(sl.z||1)*(e.deltaY<0?1.06:1/1.06)));peSync();changed()},{passive:false});
+$('peCv').addEventListener('wheel',e=>{const sl=slotOf(S.cur.sel,false);if(!sl||!sl.photo)return;e.preventDefault();sl.z=Math.min(3,Math.max(1,(sl.z||1)*(e.deltaY<0?1.06:1/1.06)));delete sl.auto;peSync();changed()},{passive:false});
 for(const id of ['cvTop','cvGrid'])$(id).addEventListener('dblclick',()=>peOpen());
+
+$('peFace').onclick=()=>{const s=S.cur.sel,sl=slotOf(s,false);if(!sl)return;if(faceFit(cal(),s.kind,Math.max(0,S.cur.page-1),s.key,sl)){sl.auto=1;peSync();changed()}};
+$('btnFaces').onclick=()=>{const m=S.cur.page-1,c=cal();let n=0,k=0;
+  const go=(sl,kind,key)=>{if(!sl||!sl.photo)return;k++;if(faceFit(c,kind,Math.max(0,m),key,sl)){sl.auto=1;n++}};
+  if(m<0)go(c.pages.cover,'cover');else{const pg=c.pages.m[m];go(pg.top,'top');for(const key in pg.cells)go(pg.cells[key],'cell',key)}
+  $('faceMsg').textContent=n?'Centered '+n+' photo'+(n===1?'':'s')+' on faces.'+(k>n?' '+(k-n)+' have no faces found.':''):FACE.fail?'Face finding could not load in this browser.':FACE.busy?'Still looking for faces in your photos. Try again in a moment.':'No faces found in the photos on this page.';
+  renderInsp();changed()};
+
+/* ---------- face-aware cropping ---------- */
+const FACE={det:null,fail:false,busy:false,cv:document.createElement('canvas'),
+  lib:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+  model:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'};
+async function faceDet(){if(FACE.det||FACE.fail)return FACE.det;
+  try{const v=await import(FACE.lib+'/vision_bundle.mjs'),fs=await v.FilesetResolver.forVisionTasks(FACE.lib+'/wasm');
+    FACE.det=await v.FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:FACE.model,delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5})}catch(e){FACE.fail=true}
+  return FACE.det}
+/* The detector sees a small square, so it misses small faces in a wide shot. Look at the whole photo, then at overlapping tiles. */
+function faceFind(det,im){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,out=[],cv=FACE.cv;
+  const run=(sx,sy,sw,sh,min)=>{const k=Math.min(1,640/Math.max(sw,sh));cv.width=Math.max(1,Math.round(sw*k));cv.height=Math.max(1,Math.round(sh*k));cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);
+    for(const d of det.detect(cv).detections||[]){const b=d.boundingBox,sc=d.categories&&d.categories[0]?d.categories[0].score:0;if(!b||sc<min||b.width<8)continue;
+      out.push({x:(sx+b.originX/k)/iw,y:(sy+b.originY/k)/ih,w:b.width/k/iw,h:b.height/k/ih,s:sc})}};
+  run(0,0,iw,ih,.5);
+  const t=Math.min(iw,ih)*.55,nx=Math.ceil((iw-t)/(t*.6))+1,ny=Math.ceil((ih-t)/(t*.6))+1;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)run(nx>1?(iw-t)*i/(nx-1):0,ny>1?(ih-t)*j/(ny-1):0,t,t,.7);
+  out.sort((a,b)=>b.s-a.s);const keep=[];
+  const same=(a,b)=>{const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2,dy=b.y+b.h/2;return cx>b.x&&cx<b.x+b.w&&cy>b.y&&cy<b.y+b.h||dx>a.x&&dx<a.x+a.w&&dy>a.y&&dy<a.y+a.h};
+  for(const f of out)if(!keep.some(g=>same(f,g)))keep.push(f);
+  const r=v=>Math.round(Math.min(1,Math.max(0,v))*1000)/1000;return keep.slice(0,12).map(f=>[r(f.x),r(f.y),r(f.w),r(f.h)])}
+function faceScan(){if(FACE.busy||FACE.fail)return;const todo=S.photos.filter(p=>!p.sample&&!p.fd);if(!todo.length)return;FACE.busy=true;
+  const stat=t=>{$('faceStat').textContent=t};
+  (async()=>{stat('Getting ready to find faces…');const det=await faceDet();
+    if(!det){stat('Face finding could not load here. Photos still work; cropping stays manual.');return}
+    let n=0,hit=0;for(const p of todo){if(!photoById(p.id))continue;stat('Finding faces: '+(++n)+' of '+todo.length);
+      const im=await ensureImg(p.id);if(!im)continue;
+      try{p.faces=faceFind(det,im)}catch(e){p.faces=[]}p.fd=1;if(p.faces.length)hit++;
+      if(faceFitAuto(p.id))requestRender();if(n%10===0)scheduleSave();await new Promise(r=>setTimeout(r,0))}
+    stat(n?'Found faces in '+hit+' of '+n+' photo'+(n===1?'':'s')+'.':'');scheduleSave();requestRender();
+  })().catch(()=>{}).finally(()=>{FACE.busy=false;if(!FACE.fail&&S.photos.some(p=>!p.sample&&!p.fd&&imgs.get(p.id)))faceScan()})}
+function slotGeom(c,kind,m,key){const th=THEMES[c.theme]||THEMES.gallery;if(kind==='cover')return [1100,850,.42];
+  if(kind==='top'){const f=th.frame;return f?[1100-2*f,850-2*f-22,.5]:[1100,850,.5]}
+  const cell=monthGrid(c.year,m,c.weekStart).cells.find(k=>k.key===key);if(!cell)return null;const ins=th.cells==='tiles'?3:0;return [cell.w-2*ins,cell.h-2*ins,.46]}
+/* Set zoom and position so the faces sit in the middle of the box. Small boxes also zoom in. */
+function faceFit(c,kind,m,key,sl){const p=photoById(sl.photo);if(!p||!p.faces||!p.faces.length||!p.w||!p.h)return false;const g=slotGeom(c,kind,m,key);if(!g)return false;
+  const [W,H,ty]=g;let x0=1,y0=1,x1=0,y1=0,fh=0;for(const f of p.faces){x0=Math.min(x0,f[0]);y0=Math.min(y0,f[1]);x1=Math.max(x1,f[0]+f[2]);y1=Math.max(y1,f[1]+f[3]);fh+=f[3]/p.faces.length}
+  const pad=fh*.35,px=pad*p.h/p.w;x0=Math.max(0,x0-px);x1=Math.min(1,x1+px);y0=Math.max(0,y0-pad*1.3);y1=Math.min(1,y1+pad);
+  const s0=Math.max(W/p.w,H/p.h),uw=(x1-x0)*p.w*s0,uh=(y1-y0)*p.h*s0;
+  const z=kind==='cell'?Math.min(2.5,Math.max(1,Math.min(.8*H/uh,.94*W/uw))):1;
+  const dw=p.w*s0*z,dh=p.h*s0*z,cx=(x0+x1)/2,cy=(y0+y1)/2,cl=v=>Math.round(Math.min(1,Math.max(0,v))*1000)/1000;
+  sl.z=Math.round(z*100)/100;sl.x=dw-W>1?cl((W/2-cx*dw)/(W-dw)):.5;sl.y=dh-H>1?cl((H*ty-cy*dh)/(H-dh)):.5;return true}
+function faceFitAuto(pid){let n=0;for(const c of S.cals){const go=(sl,kind,m,k)=>{if(sl&&sl.photo&&sl.auto&&(!pid||sl.photo===pid)&&faceFit(c,kind,m,k,sl))n++};
+  go(c.pages.cover,'cover',0);c.pages.m.forEach((pg,m)=>{go(pg.top,'top',m);for(const k in pg.cells)go(pg.cells[k],'cell',m,k)})}return n}
 
 /* ---------- setup walkthrough ---------- */
 let wzI=0;
@@ -733,7 +788,7 @@ async function importFiles(files){
     }catch(e){bad++}
     done++}
   $('impStatus').textContent='Added '+(done-bad)+' photo'+(done-bad===1?'':'s')+'.'+(bad?' '+bad+' could not be opened.':'')+(skipped?' '+skipped+' skipped: only JPG, PNG and WebP work here.':'');
-  renderLib();renderTray();scheduleSave();
+  renderLib();renderTray();scheduleSave();faceScan();
 }
 function renderLib(){$('libCount').textContent=S.photos.length+' photo'+(S.photos.length===1?'':'s');$('rmSamples').hidden=!S.photos.some(p=>p.sample);
   $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
@@ -800,7 +855,7 @@ async function gpStart(){
     gpMsg('Added '+added+' photo'+(added===1?'':'s')+' from Google Photos.'+(dup?' '+dup+' already here.':'')+(vids?' '+vids+' video'+(vids===1?'':'s')+' skipped.':'')+(bad?' '+bad+' could not be copied.':''));
   }catch(e){gpMsg(gpWhy(e))}
   if(sid&&GP.tok)gpApi('sessions/'+encodeURIComponent(sid),{method:'DELETE'}).catch(()=>{});
-  if(GP.run===run)gpIdle();renderLib();renderTray();scheduleSave()}
+  if(GP.run===run)gpIdle();renderLib();renderTray();scheduleSave();faceScan()}
 $('gpGo').onclick=gpStart;
 $('gpCancel').onclick=()=>{gpIdle();gpMsg('Canceled.')};
 $('gpCid').onchange=()=>{const c=$('gpCid').value.trim();try{c?localStorage.setItem('fcs.gcid',c):localStorage.removeItem('fcs.gcid')}catch(e){}if(!c||gpCidOk(c)){gpMsg('');gpLoad().catch(()=>{})}};
@@ -830,7 +885,7 @@ $('bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
     regenSamples();let n=0;const ph=d.photos||{};
     for(const id in ph){if(!keep.has(id))continue;try{const b=await(await fetch(ph[id])).blob();mem.thumb.delete(id);await idbPut('full',id,b);n++}catch(e2){}}
     msg('Opened the backup: '+S.cals.length+' calendar'+(S.cals.length===1?'':'s')+', '+S.dates.length+' dates, '+n+' photo'+(n===1?'':'s')+'.');
-    renderAll();scheduleSave();
+    renderAll();scheduleSave();faceScan();
   }catch(err){msg('That file is not a Family Calendar Studio backup, or it is damaged.')}};
 
 /* ---------- print tab ---------- */
@@ -890,7 +945,7 @@ async function initStore(){let saved=null;const late=ms=>new Promise((_,rej)=>se
   if(saved&&applySaved(saved)){dirty=false;chip(store.mode==='db'?'Saved':'Saved on this device only')}
   else if(dirty)scheduleSave();
   else chip(store.mode==='db'?'Changes save automatically':'Changes save on this device only');
-  renderAll()}
+  renderAll();setTimeout(faceScan,1500)}
 
 /* ---------- shell ---------- */
 $('btnBlank').onclick=()=>{const ids=S.photos.filter(p=>p.sample).map(p=>p.id);S.sample=false;S.families=[];S.dates=[];const c=newCal('My calendar',[]);S.cals=[c];S.cur={cal:c.id,page:1,sel:{kind:'top'}};dropPhotos(ids);renderAll();scheduleSave();if(location.hash&&location.hash!=='#design')location.hash='#design';wzOpen()};
