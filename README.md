@@ -36,21 +36,22 @@ There is no server: the page signs in with Google Identity Services, opens Googl
 new tab, and downloads only the photos picked there. Videos are skipped. A photo picked twice is
 added once.
 
-One-time setup, done by whoever hosts the page:
+The hosted copy at `https://drcaiola.github.io/calendar-studio/` has a Google client ID built in,
+so there is nothing to set up there. That client is in Google's "Testing" mode: only Google
+accounts added as test users in the Cloud project can sign in, and they see an "unverified app"
+notice first. Tested end to end on the hosted copy: sign-in, picking, and download all work with no
+server.
+
+A copy hosted at another address needs its own client ID:
 
 1. In the Google Cloud console, create a project and turn on the Google Photos Picker API.
-2. Set up the OAuth consent screen. While the app is in testing, add each Google account that will
+   It is free and needs no billing account.
+2. Set up the OAuth consent screen (External, Testing) and add each Google account that will
    use it as a test user.
 3. Create an OAuth client ID of type "Web application". Add the site's origin under Authorized
-   JavaScript origins, for example `https://drcaiola.github.io` (and `http://localhost:8765` for
-   local testing). No redirect URI is needed.
-4. Paste the client ID into the Photos tab. It is stored in that browser's `localStorage` only.
-
-Status: the sign-in, session, and polling code follows Google's reference, and Google's API host
-answers cross-origin requests from a browser. It has not been run end to end with a real client
-ID. The open risk is the last step: downloading the picked image bytes needs an `Authorization`
-header, and Google's image host may refuse that from a browser. If it does, the page says so and
-adds nothing, and the fix is a small proxy for the download step.
+   JavaScript origins (and `http://localhost:8765` for local testing). No redirect URI is needed.
+4. Paste the client ID into the Photos tab under "Hosting this page somewhere else?", or replace
+   `GP_BUILTIN` in `index.html`.
 
 ## Backup file
 

@@ -302,7 +302,6 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
   <div class="card" style="margin-top:14px" id="gpCard">
     <h2 style="font:600 18px var(--display);margin-bottom:6px">Add photos from Google Photos</h2>
     <p class="small mute" style="margin:0 0 10px">Sign in, pick photos in Google Photos, and they are copied into this browser. Only the photos you pick are shared with this page.</p>
-    <label class="f">Google OAuth client ID<input type="text" id="gpCid" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
     <div class="chips" style="align-items:center">
       <button class="primary" id="gpGo" type="button">Choose from Google Photos</button>
       <a id="gpOpen" target="_blank" rel="noopener" hidden style="font-weight:700">Open Google Photos to pick</a>
@@ -310,12 +309,14 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
     </div>
     <p class="small" id="gpStatus" role="status" style="margin:8px 0 0"></p>
     <details class="small" style="margin-top:10px">
-      <summary style="cursor:pointer;font-weight:600">One-time setup: get a client ID</summary>
+      <summary style="cursor:pointer;font-weight:600">Hosting this page somewhere else? Use your own client ID</summary>
+      <p style="margin:8px 0">Sign-in is already set up for the address this page was made for. A copy hosted at another address needs its own Google client ID. Leave the box empty to use the built-in one.</p>
+      <label class="f">Google OAuth client ID<input type="text" id="gpCid" autocomplete="off" spellcheck="false"></label>
       <ol style="margin:8px 0 0;padding-left:20px">
         <li>In the Google Cloud console, create a project and turn on the <b>Google Photos Picker API</b>.</li>
         <li>Set up the OAuth consent screen. While the app is in testing, add your own Google account as a test user.</li>
         <li>Create an OAuth client ID of type <b>Web application</b>. Under Authorized JavaScript origins add <code id="gpOrigin"></code></li>
-        <li>Paste the client ID above. It is kept in this browser only. A client ID is not a secret.</li>
+        <li>Paste the client ID in the box. It is kept in this browser only. A client ID is not a secret.</li>
       </ol>
     </details>
   </div>
@@ -745,7 +746,8 @@ $('rmSamples').onclick=()=>dropPhotos(S.photos.filter(p=>p.sample).map(p=>p.id))
 /* ---------- Google Photos (Picker API) ---------- */
 const GP={scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',api:'https://photospicker.googleapis.com/v1/',tok:null,exp:0,cid:'',gis:null,run:0};
 const gpMsg=t=>{$('gpStatus').textContent=t};
-const gpCid=()=>$('gpCid').value.trim();
+const GP_BUILTIN='536063871405-64pe2mc1mnonao31tf7kd2pnuus2bf88.apps.googleusercontent.com';
+const gpCid=()=>$('gpCid').value.trim()||GP_BUILTIN;
 const gpCidOk=c=>/^[\w-]+\.apps\.googleusercontent\.com$/.test(c);
 function gpLoad(){if(GP.gis)return GP.gis;GP.gis=new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>{GP.gis=null;s.remove();rej(new Error('gis'))};document.head.appendChild(s)});return GP.gis}
 function gpToken(cid){if(GP.tok&&GP.cid===cid&&Date.now()<GP.exp)return Promise.resolve(GP.tok);
@@ -769,8 +771,7 @@ function gpWhy(e){
   return 'Google Photos did not respond as expected'+(e.status?' (error '+e.status+')':'')+'. '+(e.gmsg||'Try again.')}
 function gpIdle(){GP.run=0;$('gpGo').disabled=false;$('gpOpen').hidden=true;$('gpCancel').hidden=true}
 async function gpStart(){
-  const cid=gpCid();if(!gpCidOk(cid)){gpMsg('Paste a Google OAuth client ID first. It ends in .apps.googleusercontent.com. The setup steps are below.');$('gpCid').focus();return}
-  try{localStorage.setItem('fcs.gcid',cid)}catch(e){}
+  const cid=gpCid();if(!gpCidOk(cid)){gpMsg('That client ID does not look right. It ends in .apps.googleusercontent.com. Clear the box to use the built-in one.');return}
   const run=GP.run=Date.now(),live=()=>{if(GP.run!==run)throw new Error('cancel')};let sid=null;
   $('gpGo').disabled=true;$('gpCancel').hidden=false;
   try{
@@ -802,9 +803,9 @@ async function gpStart(){
   if(GP.run===run)gpIdle();renderLib();renderTray();scheduleSave()}
 $('gpGo').onclick=gpStart;
 $('gpCancel').onclick=()=>{gpIdle();gpMsg('Canceled.')};
-$('gpCid').onchange=()=>{const c=gpCid();try{c?localStorage.setItem('fcs.gcid',c):localStorage.removeItem('fcs.gcid')}catch(e){}if(gpCidOk(c)){gpMsg('');gpLoad().catch(()=>{})}};
+$('gpCid').onchange=()=>{const c=$('gpCid').value.trim();try{c?localStorage.setItem('fcs.gcid',c):localStorage.removeItem('fcs.gcid')}catch(e){}if(!c||gpCidOk(c)){gpMsg('');gpLoad().catch(()=>{})}};
 $('gpOrigin').textContent=location.origin;
-try{$('gpCid').value=localStorage.getItem('fcs.gcid')||''}catch(e){}
+$('gpCid').placeholder=GP_BUILTIN;try{const c=localStorage.getItem('fcs.gcid')||'';$('gpCid').value=c===GP_BUILTIN?'':c}catch(e){}
 function gpWarm(){if(gpCidOk(gpCid()))gpLoad().catch(()=>{})}
 
 /* ---------- backup file ---------- */
