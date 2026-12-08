@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Calendar Studio</title>
+<meta name="claude:search" content="A photo wall calendar designer. Keep a list of birthdays and anniversaries tagged by family, make one calendar per family, pick a theme, import photos, fill date boxes with photos and readable text, and save a print-ready PDF. Looks like a two-page calendar spread with a settings panel and a photo tray. Similar to a photo calendar maker or photo book editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Caveat:wght@600;700&family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Oswald:wght@400;500&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: calendar spread on the left as it hangs on the wall, controls on the right, photo tray underneath. */
+:root{--bg:#eceef3;--surface:#ffffff;--ink:#1c2233;--mute:#636b80;--line:#d5d9e3;--accent:#a8275f;--on-accent:#ffffff;--soft:#f6e9ef;--warn:#8a5a00;--warn-bg:#fff3d6;--display:"Fraunces",Georgia,serif;--body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#13151b;--surface:#1d212b;--ink:#e9ebf2;--mute:#9aa2b6;--line:#343a4a;--accent:#f27aa9;--on-accent:#2a0a18;--soft:#3a2230;--warn:#ffd27a;--warn-bg:#3b2f12}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#13151b;--surface:#1d212b;--ink:#e9ebf2;--mute:#9aa2b6;--line:#343a4a;--accent:#f27aa9;--on-accent:#2a0a18;--soft:#3a2230;--warn:#ffd27a;--warn-bg:#3b2f12}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
+h1,h2,h3{margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px;font-weight:600}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button.quiet{border-color:transparent;background:transparent;color:var(--mute);padding:5px 8px}
+button:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=number],select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 9px;min-width:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.mute{color:var(--mute)} .small{font-size:13px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.top h1{font:600 22px/1.1 var(--display)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs a{padding:6px 12px;border-radius:999px;text-decoration:none;color:var(--mute);font-weight:600}
+.tabs a[aria-current=page]{background:var(--soft);color:var(--accent)}
+#chip{margin-left:auto;font-size:13px;color:var(--mute)}
+#banner{margin:12px 16px 0;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+#banner button{padding:4px 10px}
+main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
+</style>
+<header class="top">
+  <h1>Family Calendar Studio</h1>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#design" data-tab="design">Design</a>
+    <a href="#dates" data-tab="dates">Dates</a>
+    <a href="#photos" data-tab="photos">Photos</a>
+    <a href="#print" data-tab="print">Print</a>
+  </nav>
+  <span id="chip" role="status">Checking for saved work…</span>
+</header>
+<div id="banner" hidden>
+  <span>You are looking at sample dates and sample photos, so you can try everything first.</span>
+  <button id="btnBlank" type="button">Start with a blank calendar</button>
+</div>
+
+<main>
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar select{font-weight:600;max-width:100%}
+.months{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px}
+.months button{flex:none;border-radius:999px;padding:5px 12px;font-weight:600}
+.months button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media (max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.spread{min-width:0}
+.spread canvas{display:block;width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(20,25,45,.18);cursor:pointer}
+.wire{height:14px;margin:0 3%;background:repeating-linear-gradient(90deg,transparent 0 9px,#8b90a0 9px 12px,transparent 12px 21px);position:relative;z-index:1;margin-top:-7px;margin-bottom:-7px}
+.panel{display:grid;gap:12px;min-width:0}
+.panel h3{font:600 16px var(--display);margin-bottom:8px}
+.f{display:grid;gap:4px;margin-bottom:9px;font-size:13px;font-weight:600;color:var(--mute)}
+.f>input,.f>select{font-weight:400;color:var(--ink);font-size:15px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;background:var(--surface);cursor:pointer}
+.chip input{margin:0}
+.chip .dot{width:9px;height:9px;border-radius:50%}
+.sw{border-radius:10px;padding:6px 8px;display:grid;gap:4px;justify-items:start;font-size:12px}
+.sw i{display:block;width:54px;height:22px;border-radius:5px;border:1px solid rgba(0,0,0,.2)}
+.sw[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.sl{display:grid;grid-template-columns:82px 1fr;gap:8px;align-items:center;font-size:13px;margin-bottom:5px}
+.sl input{width:100%}
+.insphoto{display:flex;gap:10px;align-items:center;margin:8px 0}
+.insphoto img{width:74px;height:56px;object-fit:cover;border-radius:6px}
+.evs{margin:0 0 8px;padding:0;list-style:none;font-size:14px}
+.trayhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px}
+.trayhead h2{font:600 18px var(--display);margin-right:auto}
+.tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.ph{position:relative;padding:0;border-radius:8px;overflow:hidden;aspect-ratio:4/3;background:var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .b{position:absolute;left:4px;top:4px;display:flex;gap:3px}
+.ph .b span{background:rgba(0,0,0,.72);color:#fff;font-size:11px;font-weight:700;border-radius:5px;padding:1px 5px}
+.ph .d{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:5px;padding:1px 5px}
+</style>
+<section id="v-design">
+  <div class="bar">
+    <label class="small mute" for="calSel">Calendar</label>
+    <select id="calSel"></select>
+    <button id="calNew" type="button">New</button>
+    <button id="calDup" type="button">Duplicate</button>
+    <button id="calDel" type="button" class="quiet">Delete</button>
+  </div>
+  <div class="months" id="monthNav" role="group" aria-label="Page"></div>
+  <div class="work">
+    <div class="spread" id="spread">
+      <canvas id="cvTop" width="1100" height="850" aria-label="Photo page"></canvas>
+      <div class="wire" id="wire"></div>
+      <canvas id="cvGrid" width="1100" height="850" aria-label="Dates page"></canvas>
+    </div>
+    <aside class="panel">
+      <div class="card" id="insp"></div>
+      <div class="card">
+        <h3>Fill with photos</h3>
+        <p class="small mute" style="margin:0 0 8px">Uses photos taken in this month. A photo taken on a birthday goes on that birthday. Leftovers fill the empty boxes. Nothing you placed is replaced.</p>
+        <div class="chips">
+          <button id="btnFill" type="button">Fill this month</button>
+          <button id="btnFillAll" type="button">Fill all months</button>
+          <button id="btnClear" type="button" class="quiet">Clear this month</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>This calendar</h3>
+        <div class="row2">
+          <label class="f">Name<input type="text" id="calName"></label>
+          <label class="f">Year<input type="number" id="calYear" min="2000" max="2100"></label>
+        </div>
+        <div class="f">Design<div class="chips" id="themeChips"></div></div>
+        <div class="f">Show dates tagged<div class="chips" id="calFams"></div></div>
+        <label class="chip" style="margin-bottom:9px"><input type="checkbox" id="calHol"> US holidays</label>
+        <div class="row2">
+          <label class="f">Date text font<select id="labelFont"></select></label>
+          <label class="f">Text over photos<select id="overStyle"><option value="shade">Dark shade</option><option value="band">Color band</option><option value="outline">Outline</option></select></label>
+        </div>
+        <div class="sl"><label for="labelSize">Text size</label><input type="range" id="labelSize" min="11" max="22" step="1"></div>
+        <div class="row2">
+          <label class="f">Cover title<input type="text" id="coverTitle"></label>
+          <label class="f">Cover line 2<input type="text" id="coverSub"></label>
+        </div>
+        <label class="chip"><input type="checkbox" id="proof"> Show print margins and binding</label>
+      </div>
+    </aside>
+  </div>
+  <div class="trayhead">
+    <h2>Photos</h2>
+    <select id="trayFilter" aria-label="Which photos"><option value="month">Taken this month</option><option value="all">All photos</option><option value="unused">Not used in this calendar</option></select>
+    <input type="text" id="trayQ" placeholder="Search file names" aria-label="Search file names">
+    <a href="#photos" class="small">Add photos</a>
+  </div>
+  <p class="small mute" id="trayHint" style="margin:0 0 8px"></p>
+  <div class="tray" id="tray"></div>
+</section>
+
+<style>
+.cols{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.cols h2{font:600 18px var(--display);margin-bottom:10px}
+.famrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.famrow input[type=text]{flex:1}
+.famrow .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.dl{display:grid;gap:0}
+.dr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.dr b{font-variant-numeric:tabular-nums}
+.dr .t{min-width:0}
+.dr .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.tag{font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);display:inline-flex;gap:5px;align-items:center}
+.tag .dot{width:7px;height:7px;border-radius:50%}
+</style>
+<section id="v-dates" hidden>
+  <div class="cols">
+    <div style="display:grid;gap:16px">
+      <div class="card">
+        <h2 id="dFormTitle">Add a date</h2>
+        <label class="f">Who or what<input type="text" id="dTitle" placeholder="Maya, or Dana &amp; Chris"></label>
+        <div class="row2">
+          <label class="f">Kind<select id="dType"><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option><option value="event">Other</option></select></label>
+          <label class="f">Year it started<input type="number" id="dYear" placeholder="optional" min="1850" max="2100"></label>
+        </div>
+        <div class="row2">
+          <label class="f">Month<select id="dMonth"></select></label>
+          <label class="f">Day<input type="number" id="dDay" min="1" max="31" value="1"></label>
+        </div>
+        <div class="f">Show on calendars tagged<div class="chips" id="dFams"></div><span style="font-weight:400">No tags means it shows on every calendar.</span></div>
+        <div class="chips"><button class="primary" id="dSave" type="button">Add date</button><button id="dCancel" type="button" class="quiet" hidden>Cancel</button></div>
+        <p class="small" id="dErr" style="color:var(--accent);margin:8px 0 0" hidden></p>
+      </div>
+      <div class="card">
+        <h2>Family tags</h2>
+        <div id="famList"></div>
+        <div class="famrow"><input type="text" id="famNew" placeholder="New tag, like Mom's side"><button id="famAdd" type="button">Add</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="bar"><h2 style="margin:0 auto 0 0">All dates</h2><select id="dFilter" aria-label="Filter by tag"></select></div>
+      <div class="dl" id="dList"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;display:grid;gap:8px;justify-items:center}
+.drop.over{border-color:var(--accent);background:var(--soft)}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:12px}
+.lib .ph{cursor:default}
+.lib .x{position:absolute;right:4px;top:4px;padding:1px 7px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;border:0;font-size:12px}
+</style>
+<section id="v-photos" hidden>
+  <div class="card">
+    <div class="drop" id="drop">
+      <strong>Add photos from this device</strong>
+      <span class="small mute">Drop JPG or PNG files here, or choose them. Each photo is sorted into its month by the date it was taken.</span>
+      <input type="file" id="fileIn" accept="image/jpeg,image/png,image/webp" multiple>
+      <span class="small" id="impStatus" role="status"></span>
+    </div>
+    <p class="small mute" style="margin:10px 0 0">Google Photos sign-in is not part of this prototype. For now, download an album from Google Photos and add the files here. On a phone, the file chooser can usually open Google Photos directly.</p>
+  </div>
+  <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button></div>
+  <div class="lib" id="lib"></div>
+</section>
+
+<style>
+.printgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.printgrid h2{font:600 18px var(--display);margin-bottom:8px}
+.printgrid ul{margin:0;padding-left:18px}
+progress{width:100%}
+</style>
+<section id="v-print" hidden>
+  <div class="printgrid">
+    <div class="card">
+      <h2>Save a print-ready PDF</h2>
+      <p class="small mute" style="margin:0 0 10px" id="printWhat"></p>
+      <label class="f">Quality<select id="pq"><option value="300">Print, 300 dpi (large file)</option><option value="150">Proof, 150 dpi (quick)</option></select></label>
+      <label class="chip" style="margin-bottom:10px"><input type="checkbox" id="bleed" checked> Add 1/8 inch bleed on every edge</label>
+      <div class="chips"><button class="primary" id="btnPdf" type="button">Save PDF</button><button id="btnJpg" type="button">Save current photo page as JPG</button></div>
+      <progress id="pprog" max="1" value="0" hidden></progress>
+      <p class="small" id="pmsg" role="status" style="margin:8px 0 0"></p>
+    </div>
+    <div class="card">
+      <h2>What the printer gets</h2>
+      <ul class="small">
+        <li>26 pages, each 11 × 8.5 inches, landscape</li>
+        <li>Page 1 is the cover, then a photo page and a dates page for each month</li>
+        <li>Wire binding on the long edge. Every page is upright; the printer handles the flip.</li>
+        <li>Turn on print margins in Design to check that nothing important sits under the wire or the hanging hole</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MS=MONTHS.map(m=>m.slice(0,3));
+const WD=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+const FAMCOL=['#2a9d8f','#d9572b','#5b6ee1','#c99400','#b5536c','#5b9a6f','#8e6bb0','#3a86ff'];
+const SEASON=['#4f7cac','#b5536c','#5b9a6f','#8e6bb0','#d9778a','#2a9d8f','#d9572b','#c99400','#b3672b','#c2561a','#7a5c3e','#2f6b4f'];
+const BRIGHT=['#3a86ff','#ff4d8d','#2ec27e','#9b5de5','#ff7aa2','#00a99d','#ff6b35','#e59a00','#e07a2f','#f25c05','#8d6e63','#d7263d'];
+const FONTS=['Figtree','Fraunces','Playfair Display','Baloo 2','Caveat','Oswald'];
+function mix(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function textOn(hex){const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);return (0.299*r+0.587*g+0.114*b)>0.62?'#1c1c1e':'#ffffff'}
+const THEMES={
+  gallery:{name:'Gallery',paper:'#ffffff',ink:'#1c1c1e',mute:'#8a8a8f',line:'#d2d2d7',blank:'#f4f4f6',head:'Playfair Display',hw:600,hs:64,body:'Figtree',align:'left',cells:'lines',frame:0,accent:()=>'#1c1c1e'},
+  almanac:{name:'Almanac',paper:'#f1ead9',ink:'#22382c',mute:'#6d7d70',line:'#22382c',blank:'#e6dec8',head:'Fraunces',hw:600,hs:58,italic:true,body:'Figtree',align:'center',rule:true,cells:'lines',frame:38,accent:()=>'#a23b2a'},
+  playroom:{name:'Playroom',paper:'#fffdf6',ink:'#2b2540',mute:'#8d87a3',line:'#e6e1f0',tile:'#f1ecfa',head:'Baloo 2',hw:800,hs:60,body:'Baloo 2',align:'left',band:true,cells:'tiles',frame:0,accent:m=>BRIGHT[m]},
+  midnight:{name:'Midnight',paper:'#10182b',ink:'#eef1f8',mute:'#8793b0',line:'#2d3a5a',blank:'#0b1120',head:'Oswald',hw:500,hs:58,upper:true,body:'Figtree',align:'left',underline:true,cells:'lines',frame:0,accent:()=>'#f2b84b'},
+  seasons:{name:'Seasons',paper:m=>mix(SEASON[m],'#ffffff',.88),ink:'#2a2a2e',mute:'#6f6f76',line:'#ffffff',tile:'#ffffff',head:'Caveat',hw:700,hs:92,headAccent:true,body:'Figtree',align:'left',cells:'tiles',frame:30,accent:m=>SEASON[m]}
+};
+const V=(th,k,m)=>typeof th[k]==='function'?th[k](m):th[k];
+
+/* ---------- state ---------- */
+const NEXT=new Date().getFullYear()+1;
+let S={sample:true,families:[],dates:[],photos:[],cals:[],cur:{cal:null,page:1,sel:{kind:'top'}}};
+const blankPages=()=>({cover:{},m:Array.from({length:12},()=>({top:{},cells:{}}))});
+const newCal=(name,fams)=>({id:uid(),name,year:NEXT,theme:'gallery',fams:fams||[],holidays:true,labelFont:'',labelSize:15,over:'shade',coverTitle:'',coverSub:'',pages:blankPages()});
+const cal=()=>S.cals.find(c=>c.id===S.cur.cal)||S.cals[0];
+const photoById=id=>S.photos.find(p=>p.id===id);
+
+/* ---------- sample content ---------- */
+const SAMPLE_DAYS=[[0,6],[0,14],[0,19],[0,27],[1,8],[1,14],[1,21],[2,5],[2,16],[2,24],[3,9],[3,12],[3,26],[4,10],[4,18],[4,25],[5,3],[5,15],[5,28],[6,4],[6,13],[6,22],[7,9],[7,15],[7,30],[8,7],[8,20],[8,27],[9,11],[9,25],[9,31],[10,12],[10,20],[10,26],[11,6],[11,18],[11,25]];
+function samplePhoto(i){
+  const [m,d]=SAMPLE_DAYS[i];const c=document.createElement('canvas');c.width=1200;c.height=900;const x=c.getContext('2d');
+  const base=SEASON[m],g=x.createLinearGradient(0,0,0,900);g.addColorStop(0,mix(base,'#ffffff',.55));g.addColorStop(1,mix(base,'#ffffff',.1));x.fillStyle=g;x.fillRect(0,0,1200,900);
+  x.fillStyle=mix(base,'#fff6c9',.7);x.beginPath();x.arc(220+(i*137)%760,200+(i*53)%160,70+(i%4)*14,0,7);x.fill();
+  for(let k=0;k<3;k++){x.fillStyle=mix(base,'#10182b',.25+k*.2);x.beginPath();x.moveTo(0,900);const off=(i*97+k*211)%400;for(let px=0;px<=1200;px+=60){x.lineTo(px,560+k*90+Math.sin((px+off)/170)*(60-k*12))}x.lineTo(1200,900);x.fill()}
+  x.fillStyle='rgba(255,255,255,.92)';x.font='700 44px sans-serif';x.fillText('Sample photo',48,820);x.font='500 30px sans-serif';x.fillText(MS[m]+' '+d,48,862);
+  return c;
+}
+function loadSamples(){
+  const f=[{id:'f1',name:'Our house',color:FAMCOL[0]},{id:'f2',name:'Rivera side',color:FAMCOL[1]},{id:'f3',name:'Okafor side',color:FAMCOL[2]}];
+  const D=(title,type,m,d,year,fams)=>({id:uid(),title,type,m,d,year,fams});
+  const all=['f1','f2','f3'];
+  S.families=f;
+  S.dates=[D('Maya','birthday',0,14,2019,all),D('Theo','birthday',5,3,2021,all),D('Dana & Chris','anniversary',8,20,2014,all),
+    D('Grandma Rosa','birthday',0,27,1952,['f1','f2']),D('Grandpa Luis','birthday',3,9,1950,['f1','f2']),D('Aunt Elena','birthday',6,22,1984,['f2']),D('Rosa & Luis','anniversary',4,18,1975,['f1','f2']),
+    D('Grandma Ngozi','birthday',2,5,1955,['f1','f3']),D('Grandpa Emeka','birthday',10,12,1953,['f1','f3']),D('Uncle Obi','birthday',7,30,1988,['f3']),D('Lake cabin week','event',7,15,null,['f1'])];
+  S.photos=SAMPLE_DAYS.map(([m,d],i)=>({id:'s'+i,name:'sample-'+MS[m].toLowerCase()+'-'+d+'.jpg',taken:new Date(NEXT-1,m,d,12).getTime(),w:1200,h:900,sample:true}));
+  const a=newCal('Our house',all),b=newCal('Grandma Rosa & Grandpa Luis',['f2']),c=newCal('Grandma Ngozi & Grandpa Emeka',['f3']);
+  b.theme='almanac';c.theme='seasons';S.cals=[a,b,c];S.cur={cal:a.id,page:1,sel:{kind:'top'}};S.sample=true;
+  regenSamples();for(const k of S.cals)for(let m=0;m<12;m++)autofill(k,m);
+}
+function regenSamples(){for(const p of S.photos)if(p.sample&&!imgs.has(p.id)){const i=+p.id.slice(1);if(SAMPLE_DAYS[i]){const c=samplePhoto(i);imgs.set(p.id,c);const t=document.createElement('canvas');t.width=200;t.height=150;t.getContext('2d').drawImage(c,0,0,200,150);thumbs.set(p.id,t.toDataURL('image/jpeg',.7))}}}
+
+/* ---------- photo storage (this browser) ---------- */
+const imgs=new Map(),thumbs=new Map(),loading=new Map(),mem={full:new Map(),thumb:new Map()};
+let idbP=null;
+function idb(){if(idbP)return idbP;idbP=new Promise(res=>{try{const r=indexedDB.open('fcs',1);r.onupgradeneeded=()=>{r.result.createObjectStore('full');r.result.createObjectStore('thumb')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});return idbP}
+async function idbPut(st,k,v){mem[st].set(k,v);const d=await idb();if(!d)return;try{d.transaction(st,'readwrite').objectStore(st).put(v,k)}catch(e){}}
+async function idbGet(st,k){if(mem[st].has(k))return mem[st].get(k);const d=await idb();if(!d)return null;return new Promise(res=>{try{const r=d.transaction(st).objectStore(st).get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function idbDel(k){mem.full.delete(k);mem.thumb.delete(k);const d=await idb();if(!d)return;try{const t=d.transaction(['full','thumb'],'readwrite');t.objectStore('full').delete(k);t.objectStore('thumb').delete(k)}catch(e){}}
+function ensureImg(id){
+  if(imgs.has(id))return Promise.resolve(imgs.get(id));
+  if(loading.has(id))return loading.get(id);
+  const p=(async()=>{
+    let blob=await idbGet('full',id);
+    if(!blob){const ph=photoById(id);if(ph&&ph.assetId){const r=await fetch('/_blob/'+encodeURIComponent(ph.assetId));if(r.ok){blob=await r.blob();idbPut('full',id,blob)}}}
+    if(!blob){imgs.set(id,null);return null}
+    const im=new Image();im.src=URL.createObjectURL(blob);await im.decode();imgs.set(id,im);
+    if(!thumbs.has(id)){const t=makeThumb(im);thumbs.set(id,t);idbPut('thumb',id,t);queueTray()}
+    return im;
+  })().catch(()=>{imgs.set(id,null);return null}).finally(()=>{loading.delete(id);requestRender()});
+  loading.set(id,p);return p;
+}
+function getImg(id){if(imgs.has(id))return imgs.get(id);ensureImg(id);return undefined}
+function makeThumb(src){const w=src.naturalWidth||src.width,h=src.naturalHeight||src.height,s=Math.min(1,240/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.72)}
+
+/* ---------- dates, holidays ---------- */
+function nth(y,m,dow,n){const f=new Date(y,m,1).getDay();return 1+((dow-f+7)%7)+(n-1)*7}
+function lastDow(y,m,dow){const n=new Date(y,m+1,0);return n.getDate()-((n.getDay()-dow+7)%7)}
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31)-1,da=((h+l-7*m+114)%31)+1;return [mo,da]}
+function holidays(y){const [em,ed]=easter(y);return [[0,1,"New Year's Day"],[0,nth(y,0,1,3),'MLK Day'],[1,14,"Valentine's Day"],[1,nth(y,1,1,3),"Presidents' Day"],[2,17,"St. Patrick's Day"],[em,ed,'Easter'],[4,nth(y,4,0,2),"Mother's Day"],[4,lastDow(y,4,1),'Memorial Day'],[5,19,'Juneteenth'],[5,nth(y,5,0,3),"Father's Day"],[6,4,'Independence Day'],[8,nth(y,8,1,1),'Labor Day'],[9,31,'Halloween'],[10,11,'Veterans Day'],[10,nth(y,10,4,4),'Thanksgiving'],[11,24,'Christmas Eve'],[11,25,'Christmas Day'],[11,31,"New Year's Eve"]]}
+const ord=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
+function labelFor(d,year){const n=d.year?year-d.year:0;
+  if(d.type==='birthday')return n>0?d.title+' turns '+n:d.title+"'s birthday";
+  if(d.type==='anniversary')return n>0?d.title+', '+ord(n)+' anniversary':d.title+' anniversary';
+  return d.title}
+function showsOn(d,c){return !d.fams||!d.fams.length||d.fams.some(f=>c.fams.includes(f))}
+function evFor(c,m){const out={};const add=(day,t,k)=>(out[day]=out[day]||[]).push({t,k});
+  for(const d of S.dates)if(d.m===m&&showsOn(d,c))add(d.d,labelFor(d,c.year),'event');
+  if(c.holidays)for(const [hm,hd,name] of holidays(c.year))if(hm===m)add(hd,name,'holiday');
+  return out}
+function monthGrid(year,m){const first=new Date(year,m,1).getDay(),n=new Date(year,m+1,0).getDate(),rows=Math.ceil((first+n)/7);
+  const gx=40,gy=178,gw=1020,gh=626,cw=gw/7,ch=gh/rows,cells=[];
+  for(let i=0;i<rows*7;i++){const day=i-first+1,ok=day>=1&&day<=n;cells.push({key:ok?'d'+day:'b'+i,day:ok?day:null,x:gx+(i%7)*cw,y:gy+Math.floor(i/7)*ch,w:cw,h:ch})}
+  return {cells,rows}}
+
+/* ---------- drawing (one renderer for screen and print) ---------- */
+function rr(x,X,Y,W,H,r){x.beginPath();if(r>0&&x.roundRect)x.roundRect(X,Y,W,H,r);else x.rect(X,Y,W,H)}
+const font=(fam,w,s,it)=>(it?'italic ':'')+w+' '+s+'px "'+fam+'", sans-serif';
+function drawPhoto(x,slot,X,Y,W,H,r,screen){
+  const img=getImg(slot.photo);x.save();rr(x,X,Y,W,H,r);x.clip();
+  if(!img){x.fillStyle='#c9ccd3';x.fillRect(X,Y,W,H);if(screen&&img===null){x.fillStyle='#4a4f5c';x.font=font('Figtree',600,Math.min(18,H/6));x.textAlign='center';x.fillText('Photo is not on this device',X+W/2,Y+H/2)}x.restore();return}
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,s=Math.max(W/iw,H/ih)*(slot.z||1),dw=iw*s,dh=ih*s;
+  x.drawImage(img,X+(W-dw)*(slot.x??.5),Y+(H-dh)*(slot.y??.5),dw,dh);
+  const sat=slot.sat??100;if(sat<100){x.globalCompositeOperation='saturation';x.globalAlpha=1-sat/100;x.fillStyle='#808080';x.fillRect(X,Y,W,H)}
+  const bri=slot.bri??100;if(bri!==100){x.globalCompositeOperation='source-over';x.globalAlpha=Math.min(.8,Math.abs(bri-100)/100);x.fillStyle=bri>100?'#ffffff':'#000000';x.fillRect(X,Y,W,H)}
+  x.restore();
+}
+function wrap(x,text,maxW,maxL){const words=String(text).split(/\s+/).filter(Boolean),out=[];let cur='';
+  for(const w of words){const t=cur?cur+' '+w:w;if(!cur||x.measureText(t).width<=maxW)cur=t;else{out.push(cur);cur=w}}
+  if(cur)out.push(cur);
+  if(out.length>maxL){out.length=maxL;let l=out[maxL-1];while(l.length>1&&x.measureText(l+'…').width>maxW)l=l.slice(0,-1);out[maxL-1]=l+'…'}
+  return out}
+function drawPage(x,c,kind,m,o){
+  const th=THEMES[c.theme]||THEMES.gallery,b=o.bleed||0,mi=kind==='cover'?0:m,paper=V(th,'paper',mi),acc=V(th,'accent',mi),line=V(th,'line',mi);
+  x.save();x.textBaseline='alphabetic';x.textAlign='left';
+  x.fillStyle=paper;x.fillRect(-b,-b,1100+2*b,850+2*b);
+  if(kind==='cover'){
+    const sl=c.pages.cover,title=c.coverTitle||String(c.year),sub=c.coverSub||c.name;
+    if(sl.photo){drawPhoto(x,sl,-b,-b,1100+2*b,850+2*b,0,o.screen);
+      const g=x.createLinearGradient(0,470,0,850+b);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.7)');x.fillStyle=g;x.fillRect(-b,470,1100+2*b,380+b);
+      x.fillStyle='#ffffff';x.font=font(th.head,th.hw,112,th.italic);x.fillText(th.upper?title.toUpperCase():title,60,730);x.font=font(th.body,600,28);x.fillText(sub,64,778);
+    }else{x.textAlign='center';x.fillStyle=th.headAccent||th.band?acc:th.ink;x.font=font(th.head,th.hw,190,th.italic);x.fillText(th.upper?title.toUpperCase():title,550,450);x.fillStyle=th.mute;x.font=font(th.body,600,30);x.fillText(sub,550,520);
+      if(o.screen){x.font=font('Figtree',500,20);x.fillText('Select this page, then pick a cover photo below',550,600)}}
+  }else if(kind==='top'){
+    const sl=c.pages.m[m].top,f=th.frame,R=f?[f,f,1100-2*f,850-2*f-22]:[-b,-b,1100+2*b,850+2*b];
+    if(sl.photo)drawPhoto(x,sl,R[0],R[1],R[2],R[3],0,o.screen);
+    else{x.fillStyle=V(th,'blank',m)||V(th,'tile',m)||'#eeeeee';x.fillRect(R[0],R[1],R[2],R[3]);if(o.screen){x.fillStyle=th.mute;x.textAlign='center';x.font=font('Figtree',600,26);x.fillText('Pick a photo below for '+MONTHS[m],550,430)}}
+  }else{
+    const pg=c.pages.m[m],L=monthGrid(c.year,m),ev=evFor(c,m),tiles=th.cells==='tiles';
+    let name=MONTHS[m];if(th.upper)name=name.toUpperCase();
+    let hInk=th.headAccent?acc:th.ink,yInk=th.mute,hx=40,hy=128;
+    if(th.band){x.fillStyle=acc;rr(x,40,54,1020,92,18);x.fill();hInk=yInk=textOn(acc);hx=66;hy=122}
+    if(th.rule){x.fillStyle=th.ink;x.fillRect(40,60,1020,1.5);x.fillRect(40,146,1020,1.5)}
+    x.font=font(th.head,th.hw,th.hs,th.italic);x.fillStyle=hInk;
+    if(th.align==='center'){x.textAlign='center';x.fillText(name,550,hy-2)}else x.fillText(name,hx,hy);
+    if(th.underline){x.fillStyle=acc;x.fillRect(40,142,96,5)}
+    x.textAlign='right';x.fillStyle=yInk;x.font=font(th.body,600,26);x.fillText(String(c.year),th.band?1034:1060,th.band?112:124);
+    x.font=font(th.body,700,12.5);x.fillStyle=th.mute;x.textAlign='center';try{x.letterSpacing='1.5px'}catch(e){}
+    for(let i=0;i<7;i++)x.fillText(WD[i],40+(i+.5)*1020/7,168);
+    try{x.letterSpacing='0px'}catch(e){}
+    const lf=c.labelFont||th.body,ls=c.labelSize||15,lh=ls*1.16;
+    for(const cell of L.cells){
+      const sl=pg.cells[cell.key],has=!!(sl&&sl.photo),ins=tiles?3:0,r=tiles?9:0,X=cell.x+ins,Y=cell.y+ins,W=cell.w-2*ins,H=cell.h-2*ins;
+      if(has)drawPhoto(x,sl,X,Y,W,H,r,o.screen);
+      else if(tiles){if(cell.day){x.fillStyle=V(th,'tile',m);rr(x,X,Y,W,H,r);x.fill()}}
+      else if(!cell.day){x.fillStyle=V(th,'blank',m);x.fillRect(X,Y,W,H)}
+      if(!tiles){x.strokeStyle=line;x.lineWidth=c.theme==='almanac'?.8:1;x.strokeRect(cell.x,cell.y,cell.w,cell.h)}
+      const items=sl&&sl.text?[{t:sl.text,k:'event'}]:(cell.day&&ev[cell.day]||[]);
+      x.font=font(lf,600,ls);x.textAlign='left';
+      let lines=[];for(const it of items)for(const t of wrap(x,it.t,W-16,3))lines.push({t,k:it.k});
+      const maxL=Math.max(1,Math.floor((H-34)/lh));if(lines.length>maxL)lines.length=maxL;
+      const bh=lines.length*lh;
+      if(has){
+        x.save();rr(x,X,Y,W,H,r);x.clip();
+        if(c.over==='shade'){
+          if(cell.day){const g=x.createLinearGradient(0,Y,0,Y+38);g.addColorStop(0,'rgba(0,0,0,.5)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(X,Y,W,38)}
+          if(lines.length){const top=Y+H-bh-30,g=x.createLinearGradient(0,top,0,Y+H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(0,0,0,.6)');g.addColorStop(1,'rgba(0,0,0,.78)');x.fillStyle=g;x.fillRect(X,top,W,bh+30)}
+        }else if(c.over==='band'){
+          if(lines.length){x.fillStyle=acc;x.fillRect(X,Y+H-bh-12,W,bh+12)}
+          if(cell.day){x.fillStyle=paper;rr(x,X+5,Y+5,34,25,6);x.fill()}
+        }
+        x.restore();
+      }
+      const outline=has&&c.over==='outline';
+      const put=(t,px,py,col)=>{if(outline){x.strokeStyle='rgba(0,0,0,.85)';x.lineWidth=Math.max(3,ls*.24);x.lineJoin='round';x.strokeText(t,px,py)}x.fillStyle=col;x.fillText(t,px,py)};
+      if(cell.day){x.font=font(th.body,700,19);const col=!has?th.ink:c.over==='band'?th.ink:'#ffffff';if(outline){x.font=font(th.body,700,19)}put(String(cell.day),X+(has&&c.over==='band'?12:9),Y+25,col)}
+      x.font=font(lf,600,ls);
+      lines.forEach((l,i)=>{const py=Y+H-9-(lines.length-1-i)*lh;const col=has?(c.over==='band'?textOn(acc):'#ffffff'):(l.k==='holiday'?th.mute:(acc===th.ink||textOn(paper)===textOn(acc)&&c.theme==='midnight'?acc:acc));put(l.t,X+8,py,col)});
+      if(o.sel&&o.sel.kind==='cell'&&o.sel.key===cell.key){x.strokeStyle='#e0156f';x.lineWidth=4;rr(x,X+2,Y+2,W-4,H-4,r);x.stroke()}
+    }
+  }
+  if(o.sel&&(o.sel.kind==='top'&&kind==='top'||o.sel.kind==='cover'&&kind==='cover')&&o.screen){x.strokeStyle='#e0156f';x.lineWidth=5;x.strokeRect(3,3,1094,844)}
+  if(o.proof){
+    const wireTop=kind!=='top',wy=wireTop?0:812;
+    x.fillStyle='rgba(224,21,111,.16)';x.fillRect(0,wy,1100,38);x.fillStyle='rgba(224,21,111,.75)';for(let px=24;px<1090;px+=30){x.beginPath();x.arc(px,wy+19,5,0,7);x.fill()}
+    if(kind!=='cover'){x.beginPath();x.arc(550,wireTop?824:26,10,0,7);x.fill()}
+    x.setLineDash([8,6]);x.strokeStyle='rgba(224,21,111,.9)';x.lineWidth=1.5;x.strokeRect(25,25,1050,800);x.setLineDash([]);
+    x.font=font('Figtree',700,13);x.textAlign='left';x.fillStyle='rgba(224,21,111,1)';x.fillText('WIRE BINDING',34,wy+(wireTop?52:-8));x.fillText('SAFE AREA',34,wireTop?818:40);
+  }
+  x.restore();
+}
+
+/* ---------- screen rendering ---------- */
+let raf=0;function requestRender(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})}
+function sizeCanvas(cv){const w=cv.clientWidth||600,px=Math.min(1650,Math.round(w*(window.devicePixelRatio||1)));if(cv.width!==px){cv.width=px;cv.height=Math.round(px*850/1100)}}
+function render(){
+  const c=cal();if(!c||$('v-design').hidden)return;const p=S.cur.page,o={screen:true,proof:$('proof').checked,sel:S.cur.sel};
+  const t=$('cvTop'),g=$('cvGrid');sizeCanvas(t);
+  const tx=t.getContext('2d');tx.setTransform(t.width/1100,0,0,t.width/1100,0,0);
+  if(p===0){drawPage(tx,c,'cover',0,o);g.hidden=true;$('wire').hidden=true}
+  else{g.hidden=false;$('wire').hidden=false;sizeCanvas(g);drawPage(tx,c,'top',p-1,o);const gx=g.getContext('2d');gx.setTransform(g.width/1100,0,0,g.width/1100,0,0);drawPage(gx,c,'grid',p-1,o)}
+}
+function slotOf(sel,create){const c=cal();if(!c)return null;if(sel.kind==='cover')return c.pages.cover;const pg=c.pages.m[S.cur.page-1];if(!pg)return null;if(sel.kind==='top')return pg.top;if(!pg.cells[sel.key]&&create)pg.cells[sel.key]={};return pg.cells[sel.key]||null}
+function usage(c){const u=new Map(),add=s=>{if(s&&s.photo)u.set(s.photo,(u.get(s.photo)||0)+1)};add(c.pages.cover);for(const pg of c.pages.m){add(pg.top);for(const k in pg.cells)add(pg.cells[k])}return u}
+function autofill(c,m){
+  const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>a.taken-b.taken);
+  const L=monthGrid(c.year,m),ev=evFor(c,m);
+  for(const cell of L.cells){if(!cell.day||!(ev[cell.day]||[]).some(e=>e.k==='event'))continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;
+    const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id}}
+  if(!pg.top.photo&&pool.length){let i=pool.findIndex(p=>p.w>=p.h);if(i<0)i=0;pg.top={...pg.top,photo:pool.splice(i,1)[0].id}}
+  for(const cell of L.cells){if(cell.day||!pool.length)continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.shift().id}}
+}
+
+/* ---------- design tab UI ---------- */
+function renderCalBar(){const c=cal();$('calSel').innerHTML=S.cals.map(k=>'<option value="'+esc(k.id)+'"'+(k.id===c.id?' selected':'')+'>'+esc(k.name)+' · '+esc(k.year)+'</option>').join('');
+  $('monthNav').innerHTML=['Cover',...MS].map((n,i)=>'<button type="button" data-p="'+i+'" aria-pressed="'+(i===S.cur.page)+'">'+n+'</button>').join('')}
+function renderCalPanel(){const c=cal();$('calName').value=c.name;$('calYear').value=c.year;$('calHol').checked=!!c.holidays;$('labelSize').value=c.labelSize||15;$('overStyle').value=c.over||'shade';$('coverTitle').value=c.coverTitle||'';$('coverTitle').placeholder=String(c.year);$('coverSub').value=c.coverSub||'';$('coverSub').placeholder=c.name;
+  $('labelFont').innerHTML='<option value="">Match the design</option>'+FONTS.map(f=>'<option'+(c.labelFont===f?' selected':'')+'>'+f+'</option>').join('');
+  $('themeChips').innerHTML=Object.entries(THEMES).map(([k,t])=>'<button type="button" class="sw" data-theme-key="'+k+'" aria-pressed="'+(c.theme===k)+'"><i style="background:linear-gradient(90deg,'+V(t,'paper',5)+' 60%,'+V(t,'accent',5)+' 60%)"></i>'+t.name+'</button>').join('');
+  $('calFams').innerHTML=S.families.length?S.families.map(f=>'<label class="chip"><input type="checkbox" data-fam="'+esc(f.id)+'"'+(c.fams.includes(f.id)?' checked':'')+'><span class="dot" style="background:'+esc(f.color)+'"></span>'+esc(f.name)+'</label>').join(''):'<span class="small mute" style="font-weight:400">Add family tags on the Dates tab.</span>'}
+function selTitle(){const s=S.cur.sel,p=S.cur.page;if(s.kind==='cover')return 'Cover photo';if(s.kind==='top')return MONTHS[p-1]+' photo';if(s.key[0]==='d')return MONTHS[p-1]+' '+s.key.slice(1);return 'Extra box'}
+function renderInsp(){const c=cal(),s=S.cur.sel,sl=slotOf(s,false)||{},isCell=s.kind==='cell';let h='<h3>'+esc(selTitle())+'</h3>';
+  if(isCell&&s.key[0]==='d'){const ev=(evFor(c,S.cur.page-1)[+s.key.slice(1)]||[]);h+=ev.length?'<ul class="evs">'+ev.map(e=>'<li>'+esc(e.t)+'</li>').join('')+'</ul>':'<p class="small mute" style="margin:0 0 8px">No dates on this day.</p>'}
+  if(isCell)h+='<label class="f">Your own text for this box<input type="text" id="iText" value="'+esc(sl.text||'')+'" placeholder="Leave empty to use your dates"></label>';
+  if(sl.photo){const t=thumbs.get(sl.photo);h+='<div class="insphoto">'+(t?'<img alt="" src="'+t+'">':'')+'<button type="button" id="iRemove">Remove photo</button></div>'
+    +[['iZoom','Zoom',100,300,Math.round((sl.z||1)*100)],['iX','Left / right',0,100,Math.round((sl.x??.5)*100)],['iY','Up / down',0,100,Math.round((sl.y??.5)*100)],['iBri','Brightness',50,150,sl.bri??100],['iSat','Color',0,100,sl.sat??100]].map(([id,l,a,b,v])=>'<div class="sl"><label for="'+id+'">'+l+'</label><input type="range" id="'+id+'" min="'+a+'" max="'+b+'" value="'+v+'"></div>').join('')
+    +(S.cur.page>0?'<button type="button" id="iLook" class="quiet">Use this brightness and color on every box this month</button>':'')}
+  else h+='<p class="small mute" style="margin:0">Pick a photo from the tray below to place it here.</p>';
+  $('insp').innerHTML=h}
+let trayT=0;function queueTray(){clearTimeout(trayT);trayT=setTimeout(()=>{renderTray();renderLib()},150)}
+function renderTray(){const c=cal(),u=usage(c),f=$('trayFilter').value,q=$('trayQ').value.trim().toLowerCase(),m=S.cur.page-1;
+  const older=new Map();for(const k of S.cals)if(k.year<c.year)for(const id of usage(k).keys())older.set(id,k.year);
+  let list=S.photos.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(f==='all'||(f==='unused'?!u.has(p.id):(m<0||new Date(p.taken).getMonth()===m))));
+  list.sort((a,b)=>a.taken-b.taken);
+  $('trayHint').textContent=list.length?'Tap a photo to place it in the selected box: '+selTitle()+'.':(S.photos.length?'No photos match. Try All photos.':'No photos yet. Add some on the Photos tab.');
+  $('tray').innerHTML=list.slice(0,240).map(p=>{const t=thumbs.get(p.id);if(!t&&!p.sample)ensureImg(p.id);const d=new Date(p.taken);
+    return '<button type="button" class="ph" data-photo="'+esc(p.id)+'" title="'+esc(p.name)+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b">'+(u.has(p.id)?'<span>Used'+(u.get(p.id)>1?' ×'+u.get(p.id):'')+'</span>':'')+(older.has(p.id)?'<span>In '+older.get(p.id)+'</span>':'')+'</span><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+'</span></button>'}).join('')}
+function renderDesign(){renderCalBar();renderCalPanel();renderInsp();renderTray();requestRender()}
+function changed(){scheduleSave();requestRender()}
+
+$('calSel').onchange=e=>{S.cur.cal=e.target.value;S.cur.sel={kind:S.cur.page?'top':'cover'};renderDesign();scheduleSave()};
+$('calNew').onclick=()=>{const c=newCal('New calendar',S.families.map(f=>f.id));S.cals.push(c);S.cur.cal=c.id;renderDesign();scheduleSave();$('calName').focus();$('calName').select()};
+$('calDup').onclick=()=>{const c=JSON.parse(JSON.stringify(cal()));c.id=uid();c.name+=' copy';S.cals.push(c);S.cur.cal=c.id;renderDesign();scheduleSave()};
+$('calDel').onclick=e=>{const b=e.currentTarget;if(S.cals.length<2){b.textContent='Keep at least one';setTimeout(()=>b.textContent='Delete',1800);return}
+  if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.armed;b.textContent='Delete'},3000);return}
+  delete b.dataset.armed;b.textContent='Delete';S.cals=S.cals.filter(k=>k.id!==S.cur.cal);S.cur.cal=S.cals[0].id;renderDesign();scheduleSave()};
+$('monthNav').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;S.cur.page=+b.dataset.p;S.cur.sel={kind:S.cur.page?'top':'cover'};renderDesign()};
+$('calName').oninput=e=>{cal().name=e.target.value||'Calendar';renderCalBar();changed()};
+$('calYear').onchange=e=>{const y=+e.target.value;if(y>=2000&&y<=2100){cal().year=y;renderDesign();changed()}else e.target.value=cal().year};
+$('themeChips').onclick=e=>{const b=e.target.closest('[data-theme-key]');if(!b)return;cal().theme=b.dataset.themeKey;renderCalPanel();changed()};
+$('calFams').onchange=e=>{const id=e.target.dataset.fam;if(!id)return;const c=cal();c.fams=e.target.checked?[...new Set([...c.fams,id])]:c.fams.filter(f=>f!==id);renderInsp();changed()};
+$('calHol').onchange=e=>{cal().holidays=e.target.checked;renderInsp();changed()};
+$('labelFont').onchange=e=>{cal().labelFont=e.target.value;changed()};
+$('overStyle').onchange=e=>{cal().over=e.target.value;changed()};
+$('labelSize').oninput=e=>{cal().labelSize=+e.target.value;changed()};
+$('coverTitle').oninput=e=>{cal().coverTitle=e.target.value;changed()};
+$('coverSub').oninput=e=>{cal().coverSub=e.target.value;changed()};
+$('proof').onchange=requestRender;
+$('trayFilter').onchange=renderTray;$('trayQ').oninput=renderTray;
+$('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;renderInsp();renderTray();changed()};
+$('insp').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,true);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'iText':sl.text=e.target.value;break;case'iZoom':sl.z=v/100;break;case'iX':sl.x=v/100;break;case'iY':sl.y=v/100;break;case'iBri':sl.bri=v;break;case'iSat':sl.sat=v;break;default:return}changed()});
+$('insp').addEventListener('click',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;
+  if(e.target.id==='iRemove'){delete sl.photo;renderInsp();renderTray();changed()}
+  if(e.target.id==='iLook'){const pg=cal().pages.m[S.cur.page-1];for(const k in pg.cells)if(pg.cells[k].photo){pg.cells[k].bri=sl.bri??100;pg.cells[k].sat=sl.sat??100}changed()}});
+$('btnFill').onclick=()=>{if(S.cur.page>0){autofill(cal(),S.cur.page-1);renderInsp();renderTray();changed()}};
+$('btnFillAll').onclick=()=>{for(let m=0;m<12;m++)autofill(cal(),m);renderInsp();renderTray();changed()};
+$('btnClear').onclick=()=>{if(S.cur.page<1)return;const pg=cal().pages.m[S.cur.page-1];delete pg.top.photo;for(const k in pg.cells)delete pg.cells[k].photo;renderInsp();renderTray();changed()};
+function hit(cv,e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*1100,(e.clientY-r.top)/r.height*850]}
+$('cvTop').onclick=()=>{S.cur.sel={kind:S.cur.page?'top':'cover'};renderInsp();renderTray();requestRender()};
+$('cvGrid').onclick=e=>{const [ux,uy]=hit($('cvGrid'),e),L=monthGrid(cal().year,S.cur.page-1),c=L.cells.find(k=>ux>=k.x&&ux<k.x+k.w&&uy>=k.y&&uy<k.y+k.h);if(!c)return;S.cur.sel={kind:'cell',key:c.key};renderInsp();renderTray();requestRender()};
+/* drag with a mouse to move the photo inside its box */
+let drag=null;
+for(const id of ['cvTop','cvGrid'])$(id).addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const s=S.cur.sel,sl=slotOf(s,false);if(!sl||!sl.photo)return;if((id==='cvGrid')!==(s.kind==='cell'))return;drag={x:e.clientX,y:e.clientY,sl,w:$(id).clientWidth};});
+addEventListener('pointermove',e=>{if(!drag)return;const k=2.2/drag.w/(drag.sl.z||1);drag.sl.x=Math.min(1,Math.max(0,(drag.sl.x??.5)-(e.clientX-drag.x)*k));drag.sl.y=Math.min(1,Math.max(0,(drag.sl.y??.5)-(e.clientY-drag.y)*k));drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;requestRender()});
+addEventListener('pointerup',()=>{if(drag&&drag.moved){renderInsp();scheduleSave()}drag=null});
+if(window.ResizeObserver)new ResizeObserver(requestRender).observe($('spread'));
+
+/* ---------- dates tab ---------- */
+let editing=null;
+$('dMonth').innerHTML=MONTHS.map((m,i)=>'<option value="'+i+'">'+m+'</option>').join('');
+function famChip(f,checked,attr){return '<label class="chip"><input type="checkbox" '+attr+'="'+esc(f.id)+'"'+(checked?' checked':'')+'><span class="dot" style="background:'+esc(f.color)+'"></span>'+esc(f.name)+'</label>'}
+function renderDates(){
+  const sel=editing?(S.dates.find(d=>d.id===editing)||{}).fams||[]:[...document.querySelectorAll('#dFams input:checked')].map(i=>i.dataset.df);
+  $('dFams').innerHTML=S.families.map(f=>famChip(f,sel.includes(f.id),'data-df')).join('')||'<span style="font-weight:400">Add a family tag below first.</span>';
+  $('famList').innerHTML=S.families.map(f=>'<div class="famrow"><span class="dot" style="background:'+esc(f.color)+'"></span><input type="text" data-fname="'+esc(f.id)+'" value="'+esc(f.name)+'" aria-label="Tag name"><button type="button" class="quiet" data-fdel="'+esc(f.id)+'">Remove</button></div>').join('');
+  const cur=$('dFilter').value;$('dFilter').innerHTML='<option value="">All tags</option>'+S.families.map(f=>'<option value="'+esc(f.id)+'"'+(cur===f.id?' selected':'')+'>'+esc(f.name)+'</option>').join('');
+  const flt=$('dFilter').value,list=S.dates.filter(d=>!flt||!d.fams.length||d.fams.includes(flt)).sort((a,b)=>a.m-b.m||a.d-b.d);
+  $('dList').innerHTML=list.length?list.map(d=>'<div class="dr"><b>'+MS[d.m]+' '+d.d+'</b><div class="t"><div>'+esc(labelFor(d,cal().year))+'</div><div class="tags">'+(d.fams.length?d.fams.map(id=>{const f=S.families.find(x=>x.id===id);return f?'<span class="tag"><span class="dot" style="background:'+esc(f.color)+'"></span>'+esc(f.name)+'</span>':''}).join(''):'<span class="tag">Every calendar</span>')+'</div></div><div><button type="button" class="quiet" data-dedit="'+esc(d.id)+'">Edit</button><button type="button" class="quiet" data-ddel="'+esc(d.id)+'">Remove</button></div></div>').join(''):'<p class="mute">No dates yet. Add the first one on the left.</p>';
+}
+function resetForm(){editing=null;$('dTitle').value='';$('dYear').value='';$('dFormTitle').textContent='Add a date';$('dSave').textContent='Add date';$('dCancel').hidden=true;$('dErr').hidden=true;document.querySelectorAll('#dFams input').forEach(i=>i.checked=false)}
+$('dSave').onclick=()=>{const title=$('dTitle').value.trim(),m=+$('dMonth').value,d=+$('dDay').value,y=$('dYear').value?+$('dYear').value:null,max=new Date(2028,m+1,0).getDate();
+  const err=!title?'Type a name first.':(!(d>=1&&d<=max)?MONTHS[m]+' has days 1 to '+max+'.':'');$('dErr').textContent=err;$('dErr').hidden=!err;if(err)return;
+  const fams=[...document.querySelectorAll('#dFams input:checked')].map(i=>i.dataset.df),rec={title,type:$('dType').value,m,d,year:y,fams};
+  if(editing){Object.assign(S.dates.find(x=>x.id===editing),rec)}else S.dates.push({id:uid(),...rec});
+  resetForm();renderDates();scheduleSave()};
+$('dCancel').onclick=()=>{resetForm();renderDates()};
+$('dFilter').onchange=renderDates;
+$('dList').onclick=e=>{const ed=e.target.closest('[data-dedit]'),del=e.target.closest('[data-ddel]');
+  if(ed){const d=S.dates.find(x=>x.id===ed.dataset.dedit);editing=d.id;$('dTitle').value=d.title;$('dType').value=d.type;$('dMonth').value=d.m;$('dDay').value=d.d;$('dYear').value=d.year||'';$('dFormTitle').textContent='Edit date';$('dSave').textContent='Save changes';$('dCancel').hidden=false;renderDates();$('dTitle').focus()}
+  if(del){S.dates=S.dates.filter(x=>x.id!==del.dataset.ddel);if(editing===del.dataset.ddel)resetForm();renderDates();scheduleSave()}};
+$('famAdd').onclick=()=>{const n=$('famNew').value.trim();if(!n)return;S.families.push({id:uid(),name:n,color:FAMCOL[S.families.length%FAMCOL.length]});$('famNew').value='';renderDates();scheduleSave()};
+$('famNew').onkeydown=e=>{if(e.key==='Enter')$('famAdd').click()};
+$('famList').addEventListener('change',e=>{const id=e.target.dataset.fname;if(!id)return;const f=S.families.find(x=>x.id===id);f.name=e.target.value.trim()||f.name;renderDates();scheduleSave()});
+$('famList').addEventListener('click',e=>{const b=e.target.closest('[data-fdel]');if(!b)return;const id=b.dataset.fdel;S.families=S.families.filter(f=>f.id!==id);for(const d of S.dates)d.fams=d.fams.filter(f=>f!==id);for(const c of S.cals)c.fams=c.fams.filter(f=>f!==id);renderDates();scheduleSave()});
+
+/* ---------- photos tab ---------- */
+function exifTime(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;
+  while(o+4<v.byteLength){const mk=v.getUint16(o),len=v.getUint16(o+2);if((mk&0xFF00)!==0xFF00)break;
+    if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966){const t=o+10,le=v.getUint16(t)===0x4949,g16=p=>v.getUint16(p,le),g32=p=>v.getUint32(p,le);
+      const find=(ifd,tag)=>{const n=g16(ifd);for(let i=0;i<n;i++){const e=ifd+2+i*12;if(g16(e)===tag)return e}return 0};
+      const str=e=>{const off=t+g32(e+8);let s='';for(let i=0;i<19;i++)s+=String.fromCharCode(v.getUint8(off+i));return s};
+      const ifd0=t+g32(t+4);let s=null;const ex=find(ifd0,0x8769);if(ex){const e=find(t+g32(ex+8),0x9003);if(e)s=str(e)}
+      if(!s){const e=find(ifd0,0x0132);if(e)s=str(e)}
+      const mm=s&&s.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(mm&&+mm[1]>1970)return new Date(+mm[1],+mm[2]-1,+mm[3],+mm[4],+mm[5],+mm[6]).getTime();return null}
+    o+=2+len}}catch(e){}return null}
+async function importFiles(files){
+  const list=[...files].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));const skipped=files.length-list.length;let done=0,bad=0;
+  const assets=await capAssets();
+  for(const f of list){$('impStatus').textContent='Adding '+(done+1)+' of '+list.length+'…';
+    try{const taken=exifTime(await f.slice(0,262144).arrayBuffer())||f.lastModified||Date.now();
+      const im=new Image();const url=URL.createObjectURL(f);im.src=url;await im.decode();
+      const s=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const id='p'+uid();
+      const keep=new Image();keep.src=URL.createObjectURL(blob);await keep.decode();imgs.set(id,keep);const t=makeThumb(c);thumbs.set(id,t);
+      await idbPut('full',id,blob);idbPut('thumb',id,t);
+      const rec={id,name:f.name,taken,w:c.width,h:c.height};S.photos.push(rec);
+      if(assets)assets.upload(blob).then(a=>{if(a&&a.id){rec.assetId=a.id;scheduleSave()}}).catch(()=>{});
+    }catch(e){bad++}
+    done++}
+  $('impStatus').textContent='Added '+(done-bad)+' photo'+(done-bad===1?'':'s')+'.'+(bad?' '+bad+' could not be opened.':'')+(skipped?' '+skipped+' skipped: only JPG, PNG and WebP work here.':'');
+  renderLib();renderTray();scheduleSave();
+}
+function renderLib(){$('libCount').textContent=S.photos.length+' photo'+(S.photos.length===1?'':'s');$('rmSamples').hidden=!S.photos.some(p=>p.sample);
+  $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
+function dropPhotos(ids){const set=new Set(ids);S.photos=S.photos.filter(p=>!set.has(p.id));const strip=s=>{if(s&&set.has(s.photo))delete s.photo};for(const c of S.cals){strip(c.pages.cover);for(const pg of c.pages.m){strip(pg.top);for(const k in pg.cells)strip(pg.cells[k])}}for(const id of ids){imgs.delete(id);thumbs.delete(id);idbDel(id)}renderLib();scheduleSave()}
+$('fileIn').onchange=e=>{importFiles(e.target.files);e.target.value=''};
+const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');importFiles(e.dataTransfer.files)};
+$('lib').onclick=e=>{const b=e.target.closest('[data-pdel]');if(b)dropPhotos([b.dataset.pdel])};
+$('rmSamples').onclick=()=>dropPhotos(S.photos.filter(p=>p.sample).map(p=>p.id));
+
+/* ---------- print tab ---------- */
+const use=n=>(window.claude&&window.claude.use)?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+const capAssets=()=>Promise.race([use('assets'),new Promise(r=>setTimeout(()=>r(null),4000))]);
+function pageCanvas(c,kind,m,dpi,b){const cv=document.createElement('canvas');cv.width=Math.round((11+2*b)*dpi);cv.height=Math.round((8.5+2*b)*dpi);const x=cv.getContext('2d');x.setTransform(dpi/100,0,0,dpi/100,b*dpi,b*dpi);drawPage(x,c,kind,m,{bleed:b*100});return cv}
+async function saveFile(filename,data){
+  if(!(window.claude&&window.claude.use)){try{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);$('pmsg').textContent='Saved '+filename+' to your downloads.'}catch(e){$('pmsg').textContent='The file could not be saved. Try a different browser.'}return}
+  const dl=await Promise.race([use('downloads'),new Promise(r=>setTimeout(()=>r(null),8000))]);
+  if(!dl){$('pmsg').textContent='Saving files is not available in this view. Open this page on claude.ai in a computer browser and try again.';return}
+  try{await dl.save({filename,data});$('pmsg').textContent='Saved '+filename+'.'}
+  catch(e){const code=e&&e.code;$('pmsg').textContent=code==='declined'?'Save canceled.':code==='host_unavailable'?'This app cannot save files. Open the page in a browser on a computer.':code==='rate_limited'?'A save prompt is already open. Answer it, then try again.':'The file could not be saved here. Open the page in a computer browser and try again.'}}
+const safeName=s=>String(s).replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'Calendar';
+$('btnPdf').onclick=async()=>{const c=cal(),dpi=+$('pq').value,b=$('bleed').checked?.125:0,btn=$('btnPdf');
+  if(!window.jspdf){$('pmsg').textContent='The PDF tool did not load. Reload the page and try again.';return}
+  btn.disabled=true;$('pprog').hidden=false;$('pprog').value=0;$('pmsg').textContent='Loading photos…';
+  try{await Promise.all([...usage(c).keys()].map(ensureImg));
+    const pages=[['cover',0]];for(let m=0;m<12;m++)pages.push(['top',m],['grid',m]);
+    const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'in',format:[11+2*b,8.5+2*b],compress:true});
+    for(let i=0;i<pages.length;i++){$('pmsg').textContent='Drawing page '+(i+1)+' of '+pages.length+'…';$('pprog').value=i/pages.length;await new Promise(r=>setTimeout(r,0));
+      const cv=pageCanvas(c,pages[i][0],pages[i][1],dpi,b);if(i)pdf.addPage([11+2*b,8.5+2*b],'landscape');pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,11+2*b,8.5+2*b,undefined,'FAST');cv.width=cv.height=0}
+    $('pprog').value=1;$('pmsg').textContent='Almost done…';await saveFile(safeName(c.name+' '+c.year)+'.pdf',pdf.output('blob'));
+  }catch(e){$('pmsg').textContent='The PDF could not be made. Try Proof quality, which needs less memory.'}
+  btn.disabled=false;$('pprog').hidden=true};
+$('btnJpg').onclick=async()=>{const c=cal(),p=S.cur.page;await Promise.all([...usage(c).keys()].map(ensureImg));const cv=pageCanvas(c,p?'top':'cover',Math.max(0,p-1),300,0);const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.93));await saveFile(safeName(c.name+' '+c.year+' '+(p?MONTHS[p-1]:'cover'))+'.jpg',blob)};
+function renderPrint(){const c=cal();$('printWhat').textContent=c.name+', '+c.year+'. Change the calendar on the Design tab.'}
+
+/* ---------- saving ---------- */
+let store={mode:'pending'},saveT=0,dirty=false,flushing=false;const lastDoc={};
+const chip=t=>$('chip').textContent=t;
+function scheduleSave(){dirty=true;if(store.mode==='pending')return;chip('Saving…');clearTimeout(saveT);saveT=setTimeout(flush,900)}
+async function flush(){if(flushing){clearTimeout(saveT);saveT=setTimeout(flush,600);return}flushing=true;dirty=false;
+  const core={v:1,sample:S.sample,families:S.families,dates:S.dates,photos:S.photos,calIds:S.cals.map(c=>c.id),cur:S.cur.cal};
+  try{
+    if(store.mode==='local'){localStorage.setItem('fcs.state',JSON.stringify({...core,cals:S.cals}));chip('Saved on this device only')}
+    else{const docs={core:JSON.stringify(core)};for(const c of S.cals)docs['cal_'+c.id]=JSON.stringify(c);
+      for(const k in docs)if(lastDoc[k]!==docs[k]){await store.base.doc(k).set({json:docs[k]});lastDoc[k]=docs[k]}
+      for(const k in lastDoc)if(!(k in docs)){await store.base.doc(k).delete();delete lastDoc[k]}
+      chip('Saved')}
+  }catch(e){chip('Could not save. Your changes are still on this screen.')}
+  flushing=false;if(dirty)scheduleSave()}
+function applySaved(d){if(!d||!Array.isArray(d.cals)||!d.cals.length)return false;
+  S.sample=!!d.sample;S.families=d.families||[];S.dates=d.dates||[];S.photos=d.photos||[];S.cals=d.cals;
+  for(const c of S.cals){c.pages=c.pages||blankPages();c.pages.cover=c.pages.cover||{};c.fams=c.fams||[]}
+  S.cur={cal:S.cals.some(c=>c.id===d.cur)?d.cur:S.cals[0].id,page:1,sel:{kind:'top'}};regenSamples();return true}
+async function initStore(){let saved=null;const late=ms=>new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms));
+  try{if(!(window.claude&&window.claude.use))throw 0;
+    const [db,user]=await Promise.race([Promise.all([use('db'),use('user')]),late(10000)]);if(!db||!user)throw 0;
+    const me=await user.id();if(!me)throw 0;const base=db.collection('data/users/'+me);
+    const snap=await Promise.race([base.doc('core').get(),late(10000)]);
+    if(snap.exists){const core=JSON.parse(snap.data().json);lastDoc.core=snap.data().json;const cals=[];
+      for(const id of core.calIds||[]){const s=await base.doc('cal_'+id).get();if(s.exists){cals.push(JSON.parse(s.data().json));lastDoc['cal_'+id]=s.data().json}}
+      saved={...core,cals}}
+    else if(snap.metadata&&snap.metadata.fromCache)throw 0;
+    store={mode:'db',base};
+  }catch(e){store={mode:'local'};try{const t=localStorage.getItem('fcs.state');if(t)saved=JSON.parse(t)}catch(e2){}}
+  if(saved&&applySaved(saved)){dirty=false;chip(store.mode==='db'?'Saved':'Saved on this device only')}
+  else if(dirty)scheduleSave();
+  else chip(store.mode==='db'?'Changes save automatically':'Changes save on this device only');
+  renderAll()}
+
+/* ---------- shell ---------- */
+$('btnBlank').onclick=()=>{const ids=S.photos.filter(p=>p.sample).map(p=>p.id);S.sample=false;S.families=[];S.dates=[];const c=newCal('My calendar',[]);S.cals=[c];S.cur={cal:c.id,page:1,sel:{kind:'top'}};dropPhotos(ids);renderAll();scheduleSave()};
+function route(){const t=['design','dates','photos','print'].includes(location.hash.slice(1))?location.hash.slice(1):'design';
+  for(const n of ['design','dates','photos','print'])$('v-'+n).hidden=n!==t;
+  document.querySelectorAll('.tabs a').forEach(a=>a.dataset.tab===t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(t==='design')renderDesign();if(t==='dates')renderDates();if(t==='photos')renderLib();if(t==='print')renderPrint()}
+function renderAll(){$('banner').hidden=!S.sample;route()}
+addEventListener('hashchange',route);
+loadSamples();renderAll();
+if(document.fonts&&document.fonts.load)Promise.all(FONTS.flatMap(f=>[document.fonts.load('600 20px "'+f+'"'),document.fonts.load('italic 600 20px "'+f+'"')])).then(requestRender,requestRender);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(requestRender);
+initStore();
+</script>
+</body>
+</html>
