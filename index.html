@@ -129,7 +129,7 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
         </div>
         <div class="f">Design<div class="chips" id="themeChips"></div></div>
         <div class="f">Show dates tagged<div class="chips" id="calFams"></div></div>
-        <label class="chip" style="margin-bottom:9px"><input type="checkbox" id="calHol"> US holidays</label>
+        <div class="chips" style="margin-bottom:9px"><label class="chip"><input type="checkbox" id="calHol"> US holidays</label><label class="chip"><input type="checkbox" id="calMon"> Weeks start on Monday</label></div>
         <div class="row2">
           <label class="f">Date text font<select id="labelFont"></select></label>
           <label class="f">Text over photos<select id="overStyle"><option value="shade">Dark shade</option><option value="band">Color band</option><option value="outline">Outline</option></select></label>
@@ -214,7 +214,26 @@ main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
       <input type="file" id="fileIn" accept="image/jpeg,image/png,image/webp" multiple>
       <span class="small" id="impStatus" role="status"></span>
     </div>
-    <p class="small mute" style="margin:10px 0 0">Google Photos sign-in is not part of this prototype. For now, download an album from Google Photos and add the files here. On a phone, the file chooser can usually open Google Photos directly.</p>
+  </div>
+  <div class="card" style="margin-top:14px" id="gpCard">
+    <h2 style="font:600 18px var(--display);margin-bottom:6px">Add photos from Google Photos</h2>
+    <p class="small mute" style="margin:0 0 10px">Sign in, pick photos in Google Photos, and they are copied into this browser. Only the photos you pick are shared with this page.</p>
+    <label class="f">Google OAuth client ID<input type="text" id="gpCid" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+    <div class="chips" style="align-items:center">
+      <button class="primary" id="gpGo" type="button">Choose from Google Photos</button>
+      <a id="gpOpen" target="_blank" rel="noopener" hidden style="font-weight:700">Open Google Photos to pick</a>
+      <button id="gpCancel" type="button" class="quiet" hidden>Cancel</button>
+    </div>
+    <p class="small" id="gpStatus" role="status" style="margin:8px 0 0"></p>
+    <details class="small" style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:600">One-time setup: get a client ID</summary>
+      <ol style="margin:8px 0 0;padding-left:20px">
+        <li>In the Google Cloud console, create a project and turn on the <b>Google Photos Picker API</b>.</li>
+        <li>Set up the OAuth consent screen. While the app is in testing, add your own Google account as a test user.</li>
+        <li>Create an OAuth client ID of type <b>Web application</b>. Under Authorized JavaScript origins add <code id="gpOrigin"></code></li>
+        <li>Paste the client ID above. It is kept in this browser only. A client ID is not a secret.</li>
+      </ol>
+    </details>
   </div>
   <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button></div>
   <div class="lib" id="lib"></div>
@@ -245,6 +264,14 @@ progress{width:100%}
         <li>Wire binding on the long edge. Every page is upright; the printer handles the flip.</li>
         <li>Turn on print margins in Design to check that nothing important sits under the wire or the hanging hole</li>
       </ul>
+    </div>
+    <div class="card">
+      <h2>Move to another browser</h2>
+      <p class="small mute" style="margin:0 0 10px">Save everything as one backup file, then open it in another browser or on another computer.</p>
+      <label class="chip" style="margin-bottom:10px"><input type="checkbox" id="bkPhotos" checked> Include photos (large file)</label>
+      <div class="chips"><button id="bkSave" type="button">Save backup file</button><button id="bkLoad" type="button">Open backup file</button></div>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
+      <p class="small" id="bkMsg" role="status" style="margin:8px 0 0"></p>
     </div>
   </div>
 </section>
@@ -345,7 +372,7 @@ function evFor(c,m){const out={};const add=(day,t,k)=>(out[day]=out[day]||[]).pu
   for(const d of S.dates)if(d.m===m&&showsOn(d,c))add(d.d,labelFor(d,c.year),'event');
   if(c.holidays)for(const [hm,hd,name] of holidays(c.year))if(hm===m)add(hd,name,'holiday');
   return out}
-function monthGrid(year,m){const first=new Date(year,m,1).getDay(),n=new Date(year,m+1,0).getDate(),rows=Math.ceil((first+n)/7);
+function monthGrid(year,m,ws){const first=(new Date(year,m,1).getDay()-(ws||0)+7)%7,n=new Date(year,m+1,0).getDate(),rows=Math.ceil((first+n)/7);
   const gx=40,gy=178,gw=1020,gh=626,cw=gw/7,ch=gh/rows,cells=[];
   for(let i=0;i<rows*7;i++){const day=i-first+1,ok=day>=1&&day<=n;cells.push({key:ok?'d'+day:'b'+i,day:ok?day:null,x:gx+(i%7)*cw,y:gy+Math.floor(i/7)*ch,w:cw,h:ch})}
   return {cells,rows}}
@@ -383,7 +410,7 @@ function drawPage(x,c,kind,m,o){
     if(sl.photo)drawPhoto(x,sl,R[0],R[1],R[2],R[3],0,o.screen);
     else{x.fillStyle=V(th,'blank',m)||V(th,'tile',m)||'#eeeeee';x.fillRect(R[0],R[1],R[2],R[3]);if(o.screen){x.fillStyle=th.mute;x.textAlign='center';x.font=font('Figtree',600,26);x.fillText('Pick a photo below for '+MONTHS[m],550,430)}}
   }else{
-    const pg=c.pages.m[m],L=monthGrid(c.year,m),ev=evFor(c,m),tiles=th.cells==='tiles';
+    const pg=c.pages.m[m],L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m),tiles=th.cells==='tiles';
     let name=MONTHS[m];if(th.upper)name=name.toUpperCase();
     let hInk=th.headAccent?acc:th.ink,yInk=th.mute,hx=40,hy=128;
     if(th.band){x.fillStyle=acc;rr(x,40,54,1020,92,18);x.fill();hInk=yInk=textOn(acc);hx=66;hy=122}
@@ -393,7 +420,7 @@ function drawPage(x,c,kind,m,o){
     if(th.underline){x.fillStyle=acc;x.fillRect(40,142,96,5)}
     x.textAlign='right';x.fillStyle=yInk;x.font=font(th.body,600,26);x.fillText(String(c.year),th.band?1034:1060,th.band?112:124);
     x.font=font(th.body,700,12.5);x.fillStyle=th.mute;x.textAlign='center';try{x.letterSpacing='1.5px'}catch(e){}
-    for(let i=0;i<7;i++)x.fillText(WD[i],40+(i+.5)*1020/7,168);
+    for(let i=0;i<7;i++)x.fillText(WD[(i+(c.weekStart||0))%7],40+(i+.5)*1020/7,168);
     try{x.letterSpacing='0px'}catch(e){}
     const lf=c.labelFont||th.body,ls=c.labelSize||15,lh=ls*1.16;
     for(const cell of L.cells){
@@ -451,7 +478,7 @@ function slotOf(sel,create){const c=cal();if(!c)return null;if(sel.kind==='cover
 function usage(c){const u=new Map(),add=s=>{if(s&&s.photo)u.set(s.photo,(u.get(s.photo)||0)+1)};add(c.pages.cover);for(const pg of c.pages.m){add(pg.top);for(const k in pg.cells)add(pg.cells[k])}return u}
 function autofill(c,m){
   const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>a.taken-b.taken);
-  const L=monthGrid(c.year,m),ev=evFor(c,m);
+  const L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m);
   for(const cell of L.cells){if(!cell.day||!(ev[cell.day]||[]).some(e=>e.k==='event'))continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;
     const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id}}
   if(!pg.top.photo&&pool.length){let i=pool.findIndex(p=>p.w>=p.h);if(i<0)i=0;pg.top={...pg.top,photo:pool.splice(i,1)[0].id}}
@@ -461,7 +488,7 @@ function autofill(c,m){
 /* ---------- design tab UI ---------- */
 function renderCalBar(){const c=cal();$('calSel').innerHTML=S.cals.map(k=>'<option value="'+esc(k.id)+'"'+(k.id===c.id?' selected':'')+'>'+esc(k.name)+' · '+esc(k.year)+'</option>').join('');
   $('monthNav').innerHTML=['Cover',...MS].map((n,i)=>'<button type="button" data-p="'+i+'" aria-pressed="'+(i===S.cur.page)+'">'+n+'</button>').join('')}
-function renderCalPanel(){const c=cal();$('calName').value=c.name;$('calYear').value=c.year;$('calHol').checked=!!c.holidays;$('labelSize').value=c.labelSize||15;$('overStyle').value=c.over||'shade';$('coverTitle').value=c.coverTitle||'';$('coverTitle').placeholder=String(c.year);$('coverSub').value=c.coverSub||'';$('coverSub').placeholder=c.name;
+function renderCalPanel(){const c=cal();$('calName').value=c.name;$('calYear').value=c.year;$('calHol').checked=!!c.holidays;$('calMon').checked=c.weekStart===1;$('labelSize').value=c.labelSize||15;$('overStyle').value=c.over||'shade';$('coverTitle').value=c.coverTitle||'';$('coverTitle').placeholder=String(c.year);$('coverSub').value=c.coverSub||'';$('coverSub').placeholder=c.name;
   $('labelFont').innerHTML='<option value="">Match the design</option>'+FONTS.map(f=>'<option'+(c.labelFont===f?' selected':'')+'>'+f+'</option>').join('');
   $('themeChips').innerHTML=Object.entries(THEMES).map(([k,t])=>'<button type="button" class="sw" data-theme-key="'+k+'" aria-pressed="'+(c.theme===k)+'"><i style="background:linear-gradient(90deg,'+V(t,'paper',5)+' 60%,'+V(t,'accent',5)+' 60%)"></i>'+t.name+'</button>').join('');
   $('calFams').innerHTML=S.families.length?S.families.map(f=>'<label class="chip"><input type="checkbox" data-fam="'+esc(f.id)+'"'+(c.fams.includes(f.id)?' checked':'')+'><span class="dot" style="background:'+esc(f.color)+'"></span>'+esc(f.name)+'</label>').join(''):'<span class="small mute" style="font-weight:400">Add family tags on the Dates tab.</span>'}
@@ -497,6 +524,7 @@ $('calYear').onchange=e=>{const y=+e.target.value;if(y>=2000&&y<=2100){cal().yea
 $('themeChips').onclick=e=>{const b=e.target.closest('[data-theme-key]');if(!b)return;cal().theme=b.dataset.themeKey;renderCalPanel();changed()};
 $('calFams').onchange=e=>{const id=e.target.dataset.fam;if(!id)return;const c=cal();c.fams=e.target.checked?[...new Set([...c.fams,id])]:c.fams.filter(f=>f!==id);renderInsp();changed()};
 $('calHol').onchange=e=>{cal().holidays=e.target.checked;renderInsp();changed()};
+$('calMon').onchange=e=>{const c=cal();c.weekStart=e.target.checked?1:0;for(const pg of c.pages.m)for(const k in pg.cells)if(k[0]==='b')delete pg.cells[k];if(S.cur.sel.kind==='cell'&&S.cur.sel.key[0]==='b')S.cur.sel={kind:'top'};renderInsp();renderTray();changed()};
 $('labelFont').onchange=e=>{cal().labelFont=e.target.value;changed()};
 $('overStyle').onchange=e=>{cal().over=e.target.value;changed()};
 $('labelSize').oninput=e=>{cal().labelSize=+e.target.value;changed()};
@@ -514,7 +542,7 @@ $('btnFillAll').onclick=()=>{for(let m=0;m<12;m++)autofill(cal(),m);renderInsp()
 $('btnClear').onclick=()=>{if(S.cur.page<1)return;const pg=cal().pages.m[S.cur.page-1];delete pg.top.photo;for(const k in pg.cells)delete pg.cells[k].photo;renderInsp();renderTray();changed()};
 function hit(cv,e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*1100,(e.clientY-r.top)/r.height*850]}
 $('cvTop').onclick=()=>{S.cur.sel={kind:S.cur.page?'top':'cover'};renderInsp();renderTray();requestRender()};
-$('cvGrid').onclick=e=>{const [ux,uy]=hit($('cvGrid'),e),L=monthGrid(cal().year,S.cur.page-1),c=L.cells.find(k=>ux>=k.x&&ux<k.x+k.w&&uy>=k.y&&uy<k.y+k.h);if(!c)return;S.cur.sel={kind:'cell',key:c.key};renderInsp();renderTray();requestRender()};
+$('cvGrid').onclick=e=>{const [ux,uy]=hit($('cvGrid'),e),L=monthGrid(cal().year,S.cur.page-1,cal().weekStart),c=L.cells.find(k=>ux>=k.x&&ux<k.x+k.w&&uy>=k.y&&uy<k.y+k.h);if(!c)return;S.cur.sel={kind:'cell',key:c.key};renderInsp();renderTray();requestRender()};
 /* drag with a mouse to move the photo inside its box */
 let drag=null;
 for(const id of ['cvTop','cvGrid'])$(id).addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;const s=S.cur.sel,sl=slotOf(s,false);if(!sl||!sl.photo)return;if((id==='cvGrid')!==(s.kind==='cell'))return;drag={x:e.clientX,y:e.clientY,sl,w:$(id).clientWidth};});
@@ -560,18 +588,21 @@ function exifTime(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)
       if(!s){const e=find(ifd0,0x0132);if(e)s=str(e)}
       const mm=s&&s.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(mm&&+mm[1]>1970)return new Date(+mm[1],+mm[2]-1,+mm[3],+mm[4],+mm[5],+mm[6]).getTime();return null}
     o+=2+len}}catch(e){}return null}
+async function addPhoto(src,name,taken,assets,extra){
+  const im=new Image();const url=URL.createObjectURL(src);im.src=url;try{await im.decode()}catch(e){URL.revokeObjectURL(url);throw e}
+  const s=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const id='p'+uid();
+  const keep=new Image();keep.src=URL.createObjectURL(blob);await keep.decode();imgs.set(id,keep);const t=makeThumb(c);thumbs.set(id,t);
+  await idbPut('full',id,blob);idbPut('thumb',id,t);
+  const rec={id,name,taken,w:c.width,h:c.height,...(extra||{})};S.photos.push(rec);
+  if(assets)assets.upload(blob).then(a=>{if(a&&a.id){rec.assetId=a.id;scheduleSave()}}).catch(()=>{});
+  return rec}
 async function importFiles(files){
   const list=[...files].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));const skipped=files.length-list.length;let done=0,bad=0;
   const assets=await capAssets();
   for(const f of list){$('impStatus').textContent='Adding '+(done+1)+' of '+list.length+'…';
     try{const taken=exifTime(await f.slice(0,262144).arrayBuffer())||f.lastModified||Date.now();
-      const im=new Image();const url=URL.createObjectURL(f);im.src=url;await im.decode();
-      const s=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
-      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const id='p'+uid();
-      const keep=new Image();keep.src=URL.createObjectURL(blob);await keep.decode();imgs.set(id,keep);const t=makeThumb(c);thumbs.set(id,t);
-      await idbPut('full',id,blob);idbPut('thumb',id,t);
-      const rec={id,name:f.name,taken,w:c.width,h:c.height};S.photos.push(rec);
-      if(assets)assets.upload(blob).then(a=>{if(a&&a.id){rec.assetId=a.id;scheduleSave()}}).catch(()=>{});
+      await addPhoto(f,f.name,taken,assets);
     }catch(e){bad++}
     done++}
   $('impStatus').textContent='Added '+(done-bad)+' photo'+(done-bad===1?'':'s')+'.'+(bad?' '+bad+' could not be opened.':'')+(skipped?' '+skipped+' skipped: only JPG, PNG and WebP work here.':'');
@@ -584,6 +615,96 @@ $('fileIn').onchange=e=>{importFiles(e.target.files);e.target.value=''};
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');importFiles(e.dataTransfer.files)};
 $('lib').onclick=e=>{const b=e.target.closest('[data-pdel]');if(b)dropPhotos([b.dataset.pdel])};
 $('rmSamples').onclick=()=>dropPhotos(S.photos.filter(p=>p.sample).map(p=>p.id));
+
+/* ---------- Google Photos (Picker API) ---------- */
+const GP={scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',api:'https://photospicker.googleapis.com/v1/',tok:null,exp:0,cid:'',gis:null,run:0};
+const gpMsg=t=>{$('gpStatus').textContent=t};
+const gpCid=()=>$('gpCid').value.trim();
+const gpCidOk=c=>/^[\w-]+\.apps\.googleusercontent\.com$/.test(c);
+function gpLoad(){if(GP.gis)return GP.gis;GP.gis=new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>{GP.gis=null;s.remove();rej(new Error('gis'))};document.head.appendChild(s)});return GP.gis}
+function gpToken(cid){if(GP.tok&&GP.cid===cid&&Date.now()<GP.exp)return Promise.resolve(GP.tok);
+  return new Promise((res,rej)=>{google.accounts.oauth2.initTokenClient({client_id:cid,scope:GP.scope,
+    callback:r=>{if(r&&r.access_token){GP.tok=r.access_token;GP.cid=cid;GP.exp=Date.now()+((+r.expires_in||3600)-120)*1000;res(GP.tok)}else rej(Object.assign(new Error('auth'),{auth:r&&r.error||'denied'}))},
+    error_callback:e=>rej(Object.assign(new Error('auth'),{auth:e&&e.type||'popup_closed'}))}).requestAccessToken()})}
+async function gpApi(path,opt){const r=await fetch(GP.api+path,{...(opt||{}),headers:{Authorization:'Bearer '+GP.tok,...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){const e=new Error('api');e.status=r.status;try{const j=await r.json();e.gstatus=j.error&&j.error.status;e.gmsg=j.error&&j.error.message}catch(_){}throw e}
+  return r.status===204?{}:r.json().catch(()=>({}))}
+const gpSecs=(s,d)=>{const n=parseFloat(s);return n>0?n:d};
+function gpWhy(e){
+  if(e.message==='gis')return 'Google sign-in could not load. Check your connection or any content blocker, then try again.';
+  if(e.message==='cancel')return 'Canceled.';
+  if(e.message==='timeout')return 'Google Photos stopped waiting. Press the button to start again.';
+  if(e.message==='auth')return e.auth==='popup_failed_to_open'?'The sign-in window was blocked. Allow pop-ups for this page, then press the button again.':e.auth==='popup_closed'?'Sign-in was closed before it finished.':e.auth==='access_denied'?'Access was not granted. If the app is in testing, add your Google account as a test user in the Google Cloud console.':'Sign-in did not work ('+e.auth+'). Check that the client ID is right and that '+location.origin+' is an authorized JavaScript origin.';
+  if(e.message==='download')return 'Google sign-in and picking worked, but this browser was not allowed to download the picked photos'+(e.status?' (error '+e.status+')':' (blocked before a reply, most likely a cross-origin rule)')+'. Nothing was added.';
+  if(e.status===401){GP.tok=null;return 'The Google sign-in expired. Press the button again.'}
+  if(e.status===403)return 'Google refused the request. Check that the Google Photos Picker API is turned on for the project that owns this client ID.'+(e.gmsg?' Google said: '+e.gmsg:'');
+  if(e.gstatus==='FAILED_PRECONDITION')return 'This Google account does not have Google Photos set up.';
+  if(e.gstatus==='RESOURCE_EXHAUSTED')return 'Too many picking sessions are open for this account. Wait a few minutes and try again.';
+  return 'Google Photos did not respond as expected'+(e.status?' (error '+e.status+')':'')+'. '+(e.gmsg||'Try again.')}
+function gpIdle(){GP.run=0;$('gpGo').disabled=false;$('gpOpen').hidden=true;$('gpCancel').hidden=true}
+async function gpStart(){
+  const cid=gpCid();if(!gpCidOk(cid)){gpMsg('Paste a Google OAuth client ID first. It ends in .apps.googleusercontent.com. The setup steps are below.');$('gpCid').focus();return}
+  try{localStorage.setItem('fcs.gcid',cid)}catch(e){}
+  const run=GP.run=Date.now(),live=()=>{if(GP.run!==run)throw new Error('cancel')};let sid=null;
+  $('gpGo').disabled=true;$('gpCancel').hidden=false;
+  try{
+    if(!(window.google&&google.accounts&&google.accounts.oauth2)){gpMsg('Loading Google sign-in…');await gpLoad()}
+    gpMsg('Waiting for Google sign-in…');await gpToken(cid);live();
+    gpMsg('Starting a picking session…');
+    let ses=await gpApi('sessions',{method:'POST',body:'{}'});live();sid=ses.id;
+    const a=$('gpOpen');a.href=ses.pickerUri+'/autoclose';a.hidden=false;a.focus();
+    gpMsg('Open Google Photos with the link above, pick your photos, and press Done. This page will carry on by itself.');
+    const until=Date.now()+gpSecs(ses.pollingConfig&&ses.pollingConfig.timeoutIn,1800)*1000;
+    while(!ses.mediaItemsSet){if(Date.now()>until)throw new Error('timeout');
+      await new Promise(r=>setTimeout(r,Math.max(2,gpSecs(ses.pollingConfig&&ses.pollingConfig.pollInterval,5))*1000));live();
+      ses=await gpApi('sessions/'+encodeURIComponent(sid));live()}
+    a.hidden=true;gpMsg('Reading your picks…');
+    const items=[];let tok='';
+    do{const pg=await gpApi('mediaItems?sessionId='+encodeURIComponent(sid)+'&pageSize=100'+(tok?'&pageToken='+encodeURIComponent(tok):''));live();items.push(...(pg.mediaItems||[]));tok=pg.nextPageToken||''}while(tok);
+    const have=new Set(S.photos.map(p=>p.gid).filter(Boolean)),photos=items.filter(i=>i.type!=='VIDEO'&&i.mediaFile&&i.mediaFile.baseUrl),vids=items.length-photos.length;
+    const assets=await capAssets();let added=0,dup=0,bad=0;
+    for(let i=0;i<photos.length;i++){const it=photos[i];live();
+      if(have.has(it.id)){dup++;continue}
+      gpMsg('Copying photo '+(i+1)+' of '+photos.length+'…');
+      let r;try{r=await fetch(it.mediaFile.baseUrl+'=w2600-h2600',{headers:{Authorization:'Bearer '+GP.tok}})}catch(e){if(!added)throw new Error('download');bad++;continue}
+      if(!r.ok){if(!added&&!bad&&(r.status===401||r.status===403))throw Object.assign(new Error('download'),{status:r.status});bad++;continue}
+      try{await addPhoto(await r.blob(),it.mediaFile.filename||'google-photo.jpg',Date.parse(it.createTime)||Date.now(),assets,{gid:it.id});added++;have.add(it.id)}catch(e){bad++}
+      if(added%8===0){renderLib();scheduleSave()}}
+    gpMsg('Added '+added+' photo'+(added===1?'':'s')+' from Google Photos.'+(dup?' '+dup+' already here.':'')+(vids?' '+vids+' video'+(vids===1?'':'s')+' skipped.':'')+(bad?' '+bad+' could not be copied.':''));
+  }catch(e){gpMsg(gpWhy(e))}
+  if(sid&&GP.tok)gpApi('sessions/'+encodeURIComponent(sid),{method:'DELETE'}).catch(()=>{});
+  if(GP.run===run)gpIdle();renderLib();renderTray();scheduleSave()}
+$('gpGo').onclick=gpStart;
+$('gpCancel').onclick=()=>{gpIdle();gpMsg('Canceled.')};
+$('gpCid').onchange=()=>{const c=gpCid();try{c?localStorage.setItem('fcs.gcid',c):localStorage.removeItem('fcs.gcid')}catch(e){}if(gpCidOk(c)){gpMsg('');gpLoad().catch(()=>{})}};
+$('gpOrigin').textContent=location.origin;
+try{$('gpCid').value=localStorage.getItem('fcs.gcid')||''}catch(e){}
+function gpWarm(){if(gpCidOk(gpCid()))gpLoad().catch(()=>{})}
+
+/* ---------- backup file ---------- */
+const blobToUrl=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+$('bkSave').onclick=async()=>{const btn=$('bkSave'),msg=t=>{$('bkMsg').textContent=t};btn.disabled=true;
+  try{const state={v:1,sample:S.sample,families:S.families,dates:S.dates,photos:S.photos,cals:S.cals,cur:S.cur.cal};
+    const parts=['{"app":"family-calendar-studio","v":1,"state":',JSON.stringify(state),',"photos":{'];let n=0,miss=0;
+    if($('bkPhotos').checked){const list=S.photos.filter(p=>!p.sample);
+      for(let i=0;i<list.length;i++){msg('Packing photo '+(i+1)+' of '+list.length+'…');const b=await idbGet('full',list[i].id);if(!b){miss++;continue}
+        parts.push((n++?',':'')+JSON.stringify(list[i].id)+':'+JSON.stringify(await blobToUrl(b)))}}
+    parts.push('}}');const file=new Blob(parts,{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='family-calendar-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    msg('Saved a backup with '+S.cals.length+' calendar'+(S.cals.length===1?'':'s')+', '+S.dates.length+' dates and '+n+' photo'+(n===1?'':'s')+'.'+(miss?' '+miss+' photos are not on this device and were left out.':''));
+  }catch(e){msg('The backup could not be saved. Try again without photos.')}
+  btn.disabled=false};
+$('bkLoad').onclick=e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='This replaces everything here. Tap again';setTimeout(()=>{delete b.dataset.armed;b.textContent='Open backup file'},4000);return}delete b.dataset.armed;b.textContent='Open backup file';$('bkFile').click()};
+$('bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=t=>{$('bkMsg').textContent=t};
+  try{msg('Reading the backup…');const d=JSON.parse(await f.text());
+    if(!d||d.app!=='family-calendar-studio'||!d.state||!Array.isArray(d.state.cals)||!d.state.cals.length)throw 0;
+    const old=S.photos.map(p=>p.id);if(!applySaved(d.state))throw 0;
+    const keep=new Set(S.photos.map(p=>p.id));for(const id of old){imgs.delete(id);thumbs.delete(id);if(!keep.has(id))idbDel(id)}
+    regenSamples();let n=0;const ph=d.photos||{};
+    for(const id in ph){if(!keep.has(id))continue;try{const b=await(await fetch(ph[id])).blob();mem.thumb.delete(id);await idbPut('full',id,b);n++}catch(e2){}}
+    msg('Opened the backup: '+S.cals.length+' calendar'+(S.cals.length===1?'':'s')+', '+S.dates.length+' dates, '+n+' photo'+(n===1?'':'s')+'.');
+    renderAll();scheduleSave();
+  }catch(err){msg('That file is not a Family Calendar Studio backup, or it is damaged.')}};
 
 /* ---------- print tab ---------- */
 const use=n=>(window.claude&&window.claude.use)?window.claude.use(n).catch(()=>null):Promise.resolve(null);
@@ -649,7 +770,7 @@ $('btnBlank').onclick=()=>{const ids=S.photos.filter(p=>p.sample).map(p=>p.id);S
 function route(){const t=['design','dates','photos','print'].includes(location.hash.slice(1))?location.hash.slice(1):'design';
   for(const n of ['design','dates','photos','print'])$('v-'+n).hidden=n!==t;
   document.querySelectorAll('.tabs a').forEach(a=>a.dataset.tab===t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  if(t==='design')renderDesign();if(t==='dates')renderDates();if(t==='photos')renderLib();if(t==='print')renderPrint()}
+  if(t==='design')renderDesign();if(t==='dates')renderDates();if(t==='photos'){renderLib();gpWarm()}if(t==='print')renderPrint()}
 function renderAll(){$('banner').hidden=!S.sample;route()}
 addEventListener('hashchange',route);
 loadSamples();renderAll();
