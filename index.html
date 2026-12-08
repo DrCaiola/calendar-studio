@@ -171,6 +171,7 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
           <h3>Photos</h3>
           <a href="#photos" class="small">Add photos</a>
           <select id="trayFilter" aria-label="Which photos"><option value="month">Taken this month</option><option value="all">All photos</option><option value="unused">Not used in this calendar</option></select>
+          <label class="chip" style="font-size:12px;padding:3px 8px"><input type="checkbox" id="trayDup" checked> Hide similar</label>
           <select id="traySort" aria-label="Order"><option value="date">By date</option><option value="best">Best first</option></select>
           <input type="text" id="trayQ" placeholder="Search file names" aria-label="Search file names" style="flex:1;min-width:90px">
         </div>
@@ -324,7 +325,8 @@ dialog h2{font:600 20px var(--display);margin-bottom:4px}
       </ol>
     </details>
   </div>
-  <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><span class="small mute" id="faceStat" role="status"></span><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button></div>
+  <div class="bar" style="margin-top:14px"><strong id="libCount"></strong><span class="small mute" id="faceStat" role="status"></span><button id="rmSamples" type="button" class="quiet" hidden>Remove sample photos</button><button id="rmDups" type="button" class="quiet" hidden></button></div>
+  <p class="small mute" id="dupMsg" role="status" style="margin:0 0 6px"></p>
   <div class="lib" id="lib"></div>
 </section>
 
@@ -568,6 +570,8 @@ function slotOf(sel,create){const c=cal();if(!c)return null;if(sel.kind==='cover
 function usage(c){const u=new Map(),add=s=>{if(s&&s.photo)u.set(s.photo,(u.get(s.photo)||0)+1)};add(c.pages.cover);for(const pg of c.pages.m){add(pg.top);for(const k in pg.cells)add(pg.cells[k])}return u}
 function autofill(c,m){
   const used=usage(c),pg=c.pages.m[m],pool=S.photos.filter(p=>new Date(p.taken).getMonth()===m&&!used.has(p.id)).sort((a,b)=>qOf(b)-qOf(a)||a.taken-b.taken);
+  /* one photo per group of similar photos: the best one still free, and none from a group already in this calendar */
+  {const grp=dupGroups(),seen=new Set([...used.keys()].map(dupKey)),free=new Set(pool.map(p=>p.id));for(let i=0;i<pool.length;i++){const g=grp.get(pool[i].id);if(g&&(seen.has(g[0])||g.find(id=>free.has(id))!==pool[i].id))pool.splice(i--,1)}}
   const L=monthGrid(c.year,m,c.weekStart),ev=evFor(c,m);
   for(const cell of L.cells){if(!cell.day||!(ev[cell.day]||[]).some(e=>e.k==='event'))continue;if(pg.cells[cell.key]&&pg.cells[cell.key].photo)continue;
     const i=pool.findIndex(p=>new Date(p.taken).getDate()===cell.day);if(i>=0)pg.cells[cell.key]={...(pg.cells[cell.key]||{}),photo:pool.splice(i,1)[0].id,auto:1}}
@@ -596,10 +600,11 @@ let trayT=0;function queueTray(){clearTimeout(trayT);trayT=setTimeout(()=>{rende
 function renderTray(){const c=cal(),u=usage(c),f=$('trayFilter').value,q=$('trayQ').value.trim().toLowerCase(),m=S.cur.page-1;
   const older=new Map();for(const k of S.cals)if(k.year<c.year)for(const id of usage(k).keys())older.set(id,k.year);
   let list=S.photos.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(f==='all'||(f==='unused'?!u.has(p.id):(m<0||new Date(p.taken).getMonth()===m))));
+  let hid=0;if($('trayDup').checked){const grp=dupGroups(),n0=list.length;list=list.filter(p=>{const g=grp.get(p.id);return !g||g[0]===p.id||u.has(p.id)});hid=n0-list.length}
   list.sort($('traySort').value==='best'?(a,b)=>qOf(b)-qOf(a)||a.taken-b.taken:(a,b)=>a.taken-b.taken);
-  $('trayHint').textContent=list.length?'Tap a photo to place it in the selected box: '+selTitle()+'.':(S.photos.length?'No photos match. Try All photos.':'No photos yet. Add some on the Photos tab.');
+  $('trayHint').textContent=(list.length?'Tap a photo to place it in the selected box: '+selTitle()+'.':(S.photos.length?'No photos match. Try All photos.':'No photos yet. Add some on the Photos tab.'))+(hid?' '+hid+' similar photo'+(hid===1?' is':'s are')+' hidden.':'');
   $('tray').innerHTML=list.slice(0,240).map(p=>{const t=thumbs.get(p.id);if(!t&&!p.sample)ensureImg(p.id);const d=new Date(p.taken);
-    return '<button type="button" class="ph" data-photo="'+esc(p.id)+'" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b">'+(u.has(p.id)?'<span>Used'+(u.get(p.id)>1?' ×'+u.get(p.id):'')+'</span>':'')+(older.has(p.id)?'<span>In '+older.get(p.id)+'</span>':'')+qBadges(p)+'</span><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+'</span></button>'}).join('')}
+    return '<button type="button" class="ph" data-photo="'+esc(p.id)+'" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b">'+(u.has(p.id)?'<span>Used'+(u.get(p.id)>1?' ×'+u.get(p.id):'')+'</span>':'')+(older.has(p.id)?'<span>In '+older.get(p.id)+'</span>':'')+dupBadge(p,u)+qBadges(p)+'</span><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+'</span></button>'}).join('')}
 function renderDesign(){renderCalBar();renderCalPanel();renderInsp();renderTray();requestRender()}
 function changed(){scheduleSave();requestRender()}
 
@@ -624,7 +629,7 @@ $('labelSize').oninput=e=>{cal().labelSize=+e.target.value;changed()};
 $('coverTitle').oninput=e=>{cal().coverTitle=e.target.value;changed()};
 $('coverSub').oninput=e=>{cal().coverSub=e.target.value;changed()};
 $('proof').onchange=requestRender;
-$('trayFilter').onchange=renderTray;$('traySort').onchange=renderTray;$('trayQ').oninput=renderTray;
+$('trayFilter').onchange=renderTray;$('traySort').onchange=renderTray;$('trayDup').onchange=renderTray;$('trayQ').oninput=renderTray;
 $('tray').onclick=e=>{const b=e.target.closest('[data-photo]');if(!b)return;const sl=slotOf(S.cur.sel,true);if(!sl)return;sl.photo=b.dataset.photo;sl.z=1;sl.x=.5;sl.y=.5;sl.auto=1;faceFitAuto(sl.photo);renderInsp();renderTray();changed()};
 $('insp').addEventListener('input',e=>{const sl=slotOf(S.cur.sel,true);if(!sl)return;const v=+e.target.value;switch(e.target.id){case'iText':sl.text=e.target.value;break;case'iZoom':sl.z=v/100;break;case'iX':sl.x=v/100;break;case'iY':sl.y=v/100;break;case'iBri':sl.bri=v;break;case'iSat':sl.sat=v;break;default:return}changed()});
 $('insp').addEventListener('click',e=>{const sl=slotOf(S.cur.sel,false);if(!sl)return;
@@ -719,20 +724,45 @@ function photoScore(im,faces){const iw=im.naturalWidth||im.width,ih=im.naturalHe
   return {q:Math.round(100*(.5*sharp+.15*expo+.25*face+.1*sm)*(1-.5*cf)),qf}}
 const QFLAG={blur:'Blurry',eyes:'Eyes closed',dark:'Dark'};
 const qBadges=p=>(p.q>=70&&!(p.qf&&p.qf.length)?'<span title="One of your better photos">★</span>':'')+(p.qf||[]).map(f=>'<span>'+QFLAG[f]+'</span>').join('');
-const qOf=p=>p.q==null?50:p.q;
-function faceScan(){if(FACE.busy||FACE.fail)return;const need=p=>!p.sample&&(!p.fd||!p.qd),todo=S.photos.filter(need);if(!todo.length)return;FACE.busy=true;
+const qOf=p=>(p.q==null?50:p.q)-15*(p.qf||[]).length;/* ranking value: each Blurry, Eyes closed or Dark label costs 15 */
+/* ---------- near-duplicates ---------- */
+/* 128-bit difference hash: brightness steps left-to-right and top-to-bottom on a 9x9 grid of block averages. Survives resizing, recompression, mild blur and brightness changes. */
+function dhash(im){const cv=FACE.cv2;cv.width=36;cv.height=36;const x=cv.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(im,0,0,36,36);
+  const d=x.getImageData(0,0,36,36).data,g=new Float32Array(81);
+  for(let y=0;y<36;y++)for(let X=0;X<36;X++){const i=(y*36+X)*4;g[Math.floor(y/4)*9+Math.floor(X/4)]+=.299*d[i]+.587*d[i+1]+.114*d[i+2]}
+  let bits='';for(let y=0;y<8;y++)for(let X=0;X<8;X++)bits+=g[y*9+X]>g[y*9+X+1]?1:0;
+  for(let y=0;y<8;y++)for(let X=0;X<8;X++)bits+=g[y*9+X]>g[(y+1)*9+X]?1:0;
+  let h='';for(let i=0;i<128;i+=4)h+=parseInt(bits.slice(i,i+4),2).toString(16);return h}
+const DUP={key:'',grp:new Map()};
+const hparts=h=>[0,8,16,24].map(i=>parseInt(h.slice(i,i+8),16)>>>0);
+const pop=v=>{v-=(v>>>1)&0x55555555;v=(v&0x33333333)+((v>>>2)&0x33333333);return(((v+(v>>>4))&0x0F0F0F0F)*0x01010101)>>>24};
+const hdist=(a,b)=>pop(a[0]^b[0])+pop(a[1]^b[1])+pop(a[2]^b[2])+pop(a[3]^b[3]);
+const DUP_NEAR=32,DUP_ANY=12,DUP_WIN=10*60*1000;/* bits of 128: within 10 minutes of each other, or anywhere for re-imports and edits */
+function dupGroups(){const list=S.photos.filter(p=>p.dh&&!p.sample),key=list.map(p=>p.id+p.dh+(p.q??'')).join();if(key===DUP.key)return DUP.grp;
+  const hs=list.map(p=>hparts(p.dh)),par=list.map((_,i)=>i),find=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i};
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const dd=hdist(hs[i],hs[j]);if(dd<=DUP_ANY||dd<=DUP_NEAR&&Math.abs(list[i].taken-list[j].taken)<=DUP_WIN){const a=find(i),b=find(j);if(a!==b)par[a]=b}}
+  const by=new Map();list.forEach((p,i)=>{const r=find(i);if(!by.has(r))by.set(r,[]);by.get(r).push(p)});
+  const grp=new Map();for(const g of by.values()){if(g.length<2)continue;g.sort((a,b)=>qOf(b)-qOf(a)||a.taken-b.taken);const ids=g.map(p=>p.id);for(const id of ids)grp.set(id,ids)}
+  DUP.key=key;DUP.grp=grp;return grp}
+const dupKey=id=>{const g=dupGroups().get(id);return g?g[0]:id};
+function dupBadge(p,u){const g=dupGroups().get(p.id);if(!g)return '';if(g[0]===p.id)return '<span title="The best of '+g.length+' similar photos">Best of '+g.length+'</span>';
+  return u&&!u.has(p.id)&&g.some(id=>u.has(id))?'<span title="A similar photo is already in this calendar">Similar used</span>':'<span title="A better similar photo exists">Similar</span>'}
+
+function faceScan(){if(FACE.busy)return;const need=p=>!p.sample&&(!p.dh||!FACE.fail&&(!p.fd||!p.qd)),todo=S.photos.filter(need);if(!todo.length)return;FACE.busy=true;
   const stat=t=>{$('faceStat').textContent=t};
   (async()=>{stat('Getting ready to check your photos…');const det=await faceDet();
-    if(!det){stat('Face finding could not load here. Photos still work; cropping and ranking stay manual.');return}
-    await faceLm();
+    if(det)await faceLm();
     let n=0,hit=0;for(const p of todo){if(!photoById(p.id))continue;stat('Checking photos: '+(++n)+' of '+todo.length);
       const im=await ensureImg(p.id);if(!im)continue;
-      if(!p.fd){try{p.faces=faceFind(det,im)}catch(e){p.faces=[]}p.fd=1;if(faceFitAuto(p.id))requestRender()}
-      if(!p.qd){try{Object.assign(p,photoScore(im,p.faces))}catch(e){}p.qd=1}
+      if(!p.dh){try{p.dh=dhash(im)}catch(e){}}
+      if(det&&!p.fd){try{p.faces=faceFind(det,im)}catch(e){p.faces=[]}p.fd=1;if(faceFitAuto(p.id))requestRender()}
+      if(det&&!p.qd){try{Object.assign(p,photoScore(im,p.faces))}catch(e){}p.qd=1}
       if(p.faces&&p.faces.length)hit++;
       if(n%10===0){scheduleSave();queueTray()}await new Promise(r=>setTimeout(r,0))}
-    stat(n?'Checked '+n+' photo'+(n===1?'':'s')+'. Faces found in '+hit+'.':'');scheduleSave();queueTray();requestRender();
-  })().catch(()=>{}).finally(()=>{FACE.busy=false;if(!FACE.fail&&S.photos.some(p=>!p.sample&&(!p.fd||!p.qd)&&imgs.get(p.id)))faceScan()})}
+    const g=new Set(dupGroups().values()).size;
+    stat(!det?'Face finding could not load here, so cropping and ranking stay manual.'+(g?' '+g+' group'+(g===1?'':'s')+' of similar photos.':''):n?'Checked '+n+' photo'+(n===1?'':'s')+'. Faces found in '+hit+'.'+(g?' '+g+' group'+(g===1?'':'s')+' of similar photos.':''):'');
+    scheduleSave();queueTray();requestRender();
+  })().catch(()=>{}).finally(()=>{FACE.busy=false;if(S.photos.some(p=>!p.sample&&(!p.dh||!FACE.fail&&(!p.fd||!p.qd))&&imgs.get(p.id)))faceScan()})}
 function slotGeom(c,kind,m,key){const th=THEMES[c.theme]||THEMES.gallery;if(kind==='cover')return [1100,850,.42];
   if(kind==='top'){const f=th.frame;return f?[1100-2*f,850-2*f-22,.5]:[1100,850,.5]}
   const cell=monthGrid(c.year,m,c.weekStart).cells.find(k=>k.key===key);if(!cell)return null;const ins=th.cells==='tiles'?3:0;return [cell.w-2*ins,cell.h-2*ins,.46]}
@@ -828,11 +858,18 @@ async function importFiles(files){
   renderLib();renderTray();scheduleSave();faceScan();
 }
 function renderLib(){$('libCount').textContent=S.photos.length+' photo'+(S.photos.length===1?'':'s');$('rmSamples').hidden=!S.photos.some(p=>p.sample);
-  $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b" style="right:64px">'+qBadges(p)+'</span>'+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
+  {const n=dupExtra().length,b=$('rmDups');b.hidden=!n;if(!b.dataset.armed)b.textContent='Remove '+n+' similar photo'+(n===1?'':'s')+', keep the best of each'}
+  $('lib').innerHTML=[...S.photos].sort((a,b)=>a.taken-b.taken).map(p=>{const t=thumbs.get(p.id),d=new Date(p.taken);if(!t&&!p.sample)ensureImg(p.id);return '<div class="ph" title="'+esc(p.name)+(p.q!=null?' · quality '+p.q+' of 100':'')+'">'+(t?'<img alt="'+esc(p.name)+'" src="'+t+'" loading="lazy">':'')+'<span class="b" style="right:64px">'+dupBadge(p)+qBadges(p)+'</span>'+'<button type="button" class="x" data-pdel="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">Remove</button><span class="d">'+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+'</span></div>'}).join('')}
 function dropPhotos(ids){const set=new Set(ids);S.photos=S.photos.filter(p=>!set.has(p.id));const strip=s=>{if(s&&set.has(s.photo))delete s.photo};for(const c of S.cals){strip(c.pages.cover);for(const pg of c.pages.m){strip(pg.top);for(const k in pg.cells)strip(pg.cells[k])}}for(const id of ids){imgs.delete(id);thumbs.delete(id);idbDel(id)}renderLib();scheduleSave()}
 $('fileIn').onchange=e=>{importFiles(e.target.files);e.target.value=''};
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');importFiles(e.dataTransfer.files)};
 $('lib').onclick=e=>{const b=e.target.closest('[data-pdel]');if(b)dropPhotos([b.dataset.pdel])};
+/* the weaker photos of each similar group, except any placed in a calendar */
+function dupExtra(){const placed=new Set();for(const c of S.cals)for(const id of usage(c).keys())placed.add(id);const out=[];
+  for(const g of new Set(dupGroups().values()))for(const id of g.slice(1))if(!placed.has(id))out.push(id);return out}
+$('rmDups').onclick=e=>{const b=e.currentTarget,ids=dupExtra();if(!ids.length)return;
+  if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to remove '+ids.length+' photo'+(ids.length===1?'':'s');setTimeout(()=>{delete b.dataset.armed;renderLib()},4000);return}
+  delete b.dataset.armed;dropPhotos(ids);$('dupMsg').textContent='Removed '+ids.length+' similar photo'+(ids.length===1?'':'s')+'. Photos placed in a calendar were kept.';renderTray()};
 $('rmSamples').onclick=()=>dropPhotos(S.photos.filter(p=>p.sample).map(p=>p.id));
 
 /* ---------- Google Photos (Picker API) ---------- */

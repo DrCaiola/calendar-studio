@@ -11,6 +11,7 @@ A photo wall calendar designer that runs entirely in the browser. One file, no b
 - "Fill" places a photo taken on a birthday onto that birthday and uses leftovers for empty boxes
 - Face-aware cropping: finds faces in each photo and centers them when the photo is placed
 - Photo ranking: scores each photo for sharpness, exposure, faces, smiles and closed eyes
+- Near-duplicate check: groups bursts and re-imports of the same shot and keeps the best one
 - Per-photo zoom, position, brightness, and color (desaturate)
 - Readable date text over photos: dark shade, color band, or outline
 - Flags photos already used in this calendar or in an earlier year's calendar
@@ -86,6 +87,26 @@ The thresholds are hand-set and were checked against a handful of photos with ar
 darkening, not a real photo library. Closed-eye detection has not been checked against a real
 closed-eyes photo. Treat the labels as hints.
 
+## Near-duplicates
+
+Each photo gets a 128-bit fingerprint (a difference hash of brightness steps on a 9 x 9 grid) in
+the same background pass. Two photos count as similar when their fingerprints differ by at most
+32 bits and they were taken within 10 minutes of each other, or by at most 12 bits at any time
+(the same photo imported twice, or an edited copy). Groups are ranked by the quality score, with
+each Blurry / Eyes closed / Dark label counting against a photo.
+
+- Fill uses only the best photo of each group, and skips a group entirely when one of its photos
+  is already in that calendar.
+- The photo list hides the weaker similar photos by default ("Hide similar"), and labels photos
+  "Best of N", "Similar", or "Similar used".
+- The Photos tab offers "Remove N similar photos, keep the best of each". It never removes a photo
+  that is placed in any calendar, and asks for a second tap.
+
+Checked on three unrelated photos, each with copies that were blurred, darkened, cropped by 5% and
+shifted by 3%: every copy grouped with its original, and unrelated photos stayed at least 55 bits
+apart. It has not been checked against real camera bursts, where the subject moves between shots;
+photos of the same scene taken minutes apart may or may not group.
+
 ## Backup file
 
 Print tab -> "Move to another browser" saves everything (dates, tags, calendars, and optionally
@@ -100,5 +121,4 @@ then open `http://localhost:8765`.
 
 ## Not built yet
 
-- Spotting near-duplicate photos from a burst
 - Holidays other than US
